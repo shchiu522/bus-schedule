@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>Monte Vista Shuttle · 翠擁華庭專巴</title>
+  <meta name="description" content="Live next-bus countdown and timetable for Monte Vista (翠擁華庭) shuttle buses to University Station, Sunshine City, and Diamond Hill.">
+  <meta name="theme-color" content="#0f766e">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="Monte Vista Bus">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="icon" type="image/svg+xml" href="./icons/icon.svg">
+  <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="./icons/apple-touch-icon.png">
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body data-route="university">
+  <div class="app-shell">
+    <header class="app-header">
+      <div class="brand">
+        <div class="brand-badge" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M8 6v6"></path>
+            <path d="M16 6v6"></path>
+            <path d="M3 12h18"></path>
+            <rect x="3" y="4" width="18" height="14" rx="3"></rect>
+            <circle cx="7.5" cy="15" r="1"></circle>
+            <circle cx="16.5" cy="15" r="1"></circle>
+            <path d="M6 18v2"></path>
+            <path d="M18 18v2"></path>
+          </svg>
+        </div>
+        <div class="brand-text">
+          <h1 id="appTitle">Monte Vista Shuttle</h1>
+          <p id="appSubtitle" class="brand-sub">翠擁華庭專巴時刻表</p>
+        </div>
+      </div>
+
+      <div class="header-controls">
+        <div class="clock-pill" aria-live="off">
+          <span id="liveClock" class="clock-time">--:--:--</span>
+          <span id="liveDay" class="clock-day">---</span>
+        </div>
+        <button id="installBtn" class="icon-btn install-btn" type="button" hidden>
+          Install
+        </button>
+        <button id="langBtn" class="icon-btn" type="button" aria-label="Switch language">
+          繁體
+        </button>
+      </div>
+    </header>
+
+    <main class="app-main">
+      <!-- Primary Destination Tabs -->
+      <nav class="dest-tabs" id="destTabs" role="tablist" aria-label="Bus Destination"></nav>
+
+      <!-- Active Tab Panel -->
+      <section id="routePanel" class="route-panel" role="tabpanel">
+        <!-- Day-Type Selector -->
+        <div class="day-bar">
+          <div class="day-pills" id="dayPills" role="group" aria-label="Schedule Day Type"></div>
+          <div class="day-meta">
+            <span id="dayStatusPill" class="status-tag">Auto</span>
+            <button id="resetDayBtn" class="reset-btn" type="button" hidden>Reset to Today</button>
+          </div>
+        </div>
+
+        <!-- Direction / Boarding Point Selector -->
+        <div class="section-block">
+          <div id="directionsHeading" class="section-label">Direction / Boarding Point</div>
+          <div class="direction-grid" id="directionGrid"></div>
+        </div>
+
+        <!-- Next Bus Hero Card -->
+        <section id="heroCard" class="hero-card" aria-live="polite"></section>
+
+        <!-- Full Timetable Card -->
+        <section id="timetableCard" class="timetable-card"></section>
+
+        <!-- Official Notices -->
+        <details class="notices-card" id="noticesCard">
+          <summary id="noticesSummary">Official Rules &amp; 24h Control Room</summary>
+          <div class="notices-body" id="noticesBody"></div>
+        </details>
+      </section>
+    </main>
+  </div>
+
+  <script type="module" src="./js/app.js"></script>
+</body>
+</html>
