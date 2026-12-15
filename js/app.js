@@ -122,25 +122,16 @@ function renderDestinationTabs() {
     btn.setAttribute('aria-selected', String(isSelected));
     btn.dataset.routeId = route.id;
 
-    const top = document.createElement('div');
-    top.className = 'dest-tab-top';
-
     const title = document.createElement('span');
     title.className = 'dest-tab-title';
     title.textContent = route.tabName[state.lang];
-
-    const badge = document.createElement('span');
-    badge.className = 'dest-tab-badge';
-    badge.textContent = route.badge[state.lang];
-
-    top.append(title, badge);
 
     const sub = document.createElement('span');
     sub.className = 'dest-tab-sub';
     const otherLang = state.lang === 'en' ? 'zh' : 'en';
     sub.textContent = route.tabName[otherLang];
 
-    btn.append(top, sub);
+    btn.append(title, sub);
     btn.addEventListener('click', () => {
       state.routeId = route.id;
       try {
@@ -604,6 +595,14 @@ if (window.matchMedia) {
 
 // Register Service Worker
 if ('serviceWorker' in navigator) {
+  let refreshing = false;
+  const hadController = Boolean(navigator.serviceWorker.controller);
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (!hadController || refreshing) return;
+    refreshing = true;
+    window.location.reload();
+  });
+
   window.addEventListener('load', () => {
     navigator.serviceWorker.register('./sw.js').catch(() => {
       // Non-fatal if SW registration fails in unsupported contexts

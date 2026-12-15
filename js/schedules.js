@@ -14,10 +14,6 @@ export const ROUTES = [
       en: 'Sunshine City & University Station',
       zh: '新港城及大學線',
     },
-    badge: {
-      en: 'Mon–Fri',
-      zh: '星期一至五',
-    },
     accent: {
       light: '#0f766e',
       lightSoft: 'rgba(15, 118, 110, 0.10)',
@@ -146,10 +142,6 @@ export const ROUTES = [
     title: {
       en: 'Diamond Hill Line',
       zh: '鑽石山線',
-    },
-    badge: {
-      en: 'Daily',
-      zh: '每日服務',
     },
     accent: {
       light: '#3730a3',

@@ -233,13 +233,6 @@ body {
   color: var(--text);
 }
 
-.dest-tab-top {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px;
-}
-
 .dest-tab-title {
   font-size: 0.92rem;
   font-weight: 700;
@@ -248,23 +241,6 @@ body {
 
 .dest-tab[aria-selected="true"] .dest-tab-title {
   color: var(--accent);
-}
-
-.dest-tab-badge {
-  font-size: 0.68rem;
-  font-weight: 600;
-  padding: 2px 7px;
-  border-radius: 999px;
-  background: var(--surface-muted);
-  border: 1px solid var(--border);
-  color: var(--text-muted);
-  white-space: nowrap;
-}
-
-.dest-tab[aria-selected="true"] .dest-tab-badge {
-  background: var(--accent);
-  color: var(--accent-contrast);
-  border-color: transparent;
 }
 
 .dest-tab-sub {
