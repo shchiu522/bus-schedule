@@ -1,9 +1,10 @@
-const CACHE_NAME = 'mv-shuttle-v1';
+const CACHE_NAME = 'mv-shuttle-v2';
 
 const PRECACHE_ASSETS = [
   './',
   './index.html',
   './styles.css',
+  './icons/harbour.svg',
   './js/schedules.js',
   './js/logic.js',
   './js/app.js',

@@ -66,23 +66,25 @@
           </div>
         </div>
 
-        <!-- Direction / Boarding Point Selector -->
-        <div class="section-block">
-          <div id="directionsHeading" class="section-label">Direction / Boarding Point</div>
-          <div class="direction-grid" id="directionGrid"></div>
-        </div>
+        <div class="departure-panel">
+          <!-- Next Bus Hero Card -->
+          <section id="heroCard" class="hero-card" aria-live="polite"></section>
 
-        <!-- Next Bus Hero Card -->
-        <section id="heroCard" class="hero-card" aria-live="polite"></section>
+          <!-- Direction / Boarding Point Selector -->
+          <div class="section-block">
+            <div id="directionsHeading" class="section-label">Direction / Boarding Point</div>
+            <div class="direction-grid" id="directionGrid"></div>
+          </div>
+
+          <!-- Official Notices -->
+          <details class="notices-card" id="noticesCard">
+            <summary id="noticesSummary">Official Rules &amp; 24h Control Room</summary>
+            <div class="notices-body" id="noticesBody"></div>
+          </details>
+        </div>
 
         <!-- Full Timetable Card -->
         <section id="timetableCard" class="timetable-card"></section>
-
-        <!-- Official Notices -->
-        <details class="notices-card" id="noticesCard">
-          <summary id="noticesSummary">Official Rules &amp; 24h Control Room</summary>
-          <div class="notices-body" id="noticesBody"></div>
-        </details>
       </section>
     </main>
   </div>

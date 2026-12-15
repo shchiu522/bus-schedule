@@ -234,10 +234,14 @@ function renderDirectionCards(route, activeDirectionId, activeDayType, now) {
   }
 }
 
-function renderHeroCard(route, busState) {
+function renderHeroCard(route, busState, activeDirectionId) {
   const t = I18N[state.lang];
   dom.heroCard.classList.toggle('is-urgent', busState.status === 'upcoming' && busState.isUrgent);
-  dom.heroCard.replaceChildren();
+  const direction = route.directions.find(dir => dir.id === activeDirectionId);
+  const heading = document.createElement('div');
+  heading.className = 'hero-direction';
+  heading.textContent = direction.label[state.lang];
+  dom.heroCard.replaceChildren(heading);
 
   if (busState.status === 'no-service-day') {
     const wrap = document.createElement('div');
@@ -542,7 +546,7 @@ function renderAll() {
   renderDestinationTabs();
   renderDayBar(now);
   renderDirectionCards(route, activeDirectionId, activeDayType, now);
-  renderHeroCard(route, busState);
+  renderHeroCard(route, busState, activeDirectionId);
   renderTimetable(route, busState, activeDayType);
   renderNotices();
 }

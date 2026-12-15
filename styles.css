@@ -84,7 +84,7 @@ body {
 }
 
 .app-shell {
-  max-width: 720px;
+  max-width: 1100px;
   margin: 0 auto;
   padding: max(14px, env(safe-area-inset-top)) 14px max(28px, env(safe-area-inset-bottom));
 }
@@ -127,18 +127,14 @@ body {
   font-size: 1.05rem;
   font-weight: 700;
   letter-spacing: -0.01em;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  overflow-wrap: anywhere;
 }
 
 .brand-sub {
   margin: 0;
   font-size: 0.78rem;
   color: var(--text-muted);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  overflow-wrap: anywhere;
 }
 
 .header-controls {
@@ -150,7 +146,7 @@ body {
 
 .clock-pill {
   display: flex;
-  align-items: baseline;
+  align-items: flex-end;
   gap: 6px;
   background: var(--surface);
   border: 1px solid var(--border);
@@ -274,9 +270,7 @@ body {
 .dest-tab-sub {
   font-size: 0.74rem;
   color: var(--text-muted);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  overflow-wrap: anywhere;
 }
 
 /* Day Bar */
@@ -368,7 +362,7 @@ body {
 
 .direction-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  grid-template-columns: minmax(0, 1fr);
   gap: 8px;
 }
 
@@ -438,28 +432,30 @@ body {
 
 /* Hero Card */
 .hero-card {
-  background: var(--surface);
-  border: 1px solid var(--border);
+  --text: white;
+  --text-muted: #d4e7ef;
+  --text-secondary: white;
+  --surface-muted: #ffffff15;
+  --border: #ffffff38;
+  --accent: #84f4d4;
+  --accent-soft: #84f4d414;
+  --accent-border: #84f4d455;
+  --accent-contrast: #092d39;
+  --urgent: #ffda80;
+  background: url("./icons/harbour.svg") bottom center / 100% 68px no-repeat,
+    linear-gradient(115deg, #102c42, #09615f);
+  color: var(--text);
   border-radius: var(--radius-lg);
-  padding: 18px;
-  margin-bottom: 14px;
+  padding: 22px 22px 78px;
+  margin-bottom: 22px;
   box-shadow: var(--shadow-md);
   position: relative;
   overflow: hidden;
 }
 
-.hero-card::before {
-  content: "";
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: 4px;
-  background: var(--accent);
-}
-
-.hero-card.is-urgent::before {
-  background: var(--urgent);
+body[data-route="diamond-hill"] .hero-card {
+  --accent: #d4ccff;
+  background-image: url("./icons/harbour.svg"), linear-gradient(115deg, #172743, #443987);
 }
 
 .hero-top {
@@ -507,7 +503,7 @@ body {
 
 .hero-main {
   display: flex;
-  align-items: baseline;
+  align-items: flex-end;
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 10px 18px;
@@ -849,25 +845,54 @@ body {
   text-decoration: underline;
 }
 
-@media (max-width: 480px) {
-  .app-header {
-    flex-wrap: wrap;
-  }
+button { font-family: inherit; }
+[hidden] { display: none; }
+.dest-tab-top, .dir-card-head { width: 100%; }
+.dest-tab, .dir-card { padding: 13px 16px; }
+.dest-tab-title { font-size: 1rem; }
+.dir-card-name, .dir-card-next { font-size: .9rem; }
+.dir-card-sub, .dest-tab-sub { font-size: .8rem; }
+.hero-time { font-size: clamp(2.75rem, 12vw, 4rem); }
+.hero-countdown { font-size: clamp(1.25rem, 5vw, 1.75rem); }
+.hero-top { flex-wrap: wrap; }
+.day-pill { min-height: 36px; }
+.time-grid { grid-template-columns: repeat(auto-fill, minmax(66px, 1fr)); }
 
-  .header-controls {
-    width: 100%;
-    justify-content: flex-end;
+@media (min-width: 850px) {
+  .app-shell { padding: 32px 24px; }
+  .app-header, .dest-tabs { margin-bottom: 22px; }
+  .brand-text h1 { font-size: 1.4rem; }
+  .route-panel {
+    display: grid;
+    grid-template-columns: minmax(0, 4fr) minmax(0, 5fr);
+    gap: 20px 24px;
+    align-items: start;
   }
-
-  .dest-tab {
-    padding: 9px 10px;
-  }
-
-  .dest-tab-title {
-    font-size: 0.84rem;
-  }
-
-  .hero-countdown-wrap {
-    align-items: flex-start;
-  }
+  .day-bar { grid-column: 1 / -1; margin: 0; }
+  .timetable-card { padding: 22px; }
+  .timetable-title { font-size: 1.15rem; }
+  .timetable-header { margin-bottom: 20px; }
+  .timetable-group + .timetable-group { margin-top: 22px; }
 }
+
+@media (max-width: 600px) {
+  .app-header { flex-wrap: wrap; }
+  .header-controls { flex: 1 0 auto; justify-content: flex-end; }
+  .dest-tabs { gap: 4px; padding: 4px; }
+  .dest-tab { padding: 10px; min-width: 0; }
+  .dest-tab-top { flex-direction: column-reverse; align-items: start; }
+  .dest-tab-title { font-size: .88rem; }
+  .hero-card { padding: 16px 16px 64px; background-size: 100% 56px, cover; }
+  .day-pills { width: 100%; }
+  .day-pill { flex: 1; padding: 5px 3px; }
+  .dir-card, .timetable-card { padding: 12px; }
+}
+
+.hero-direction {
+  font-weight: 700;
+  margin-bottom: 12px;
+  border-bottom: 1px solid var(--border);
+  padding-bottom: 10px;
+}
+
+.notices-card { margin-bottom: 14px; }
