@@ -6,6 +6,8 @@ import {
   addMinutesToTime,
   computeBusState,
   formatCountdown,
+  getDayLabelKeyForRoute,
+  getDayOptionsForRoute,
   getDayTypeForDate,
   parseTimeToSeconds,
 } from '../js/logic.js';
@@ -24,8 +26,12 @@ test('routes and trip counts match official schedules', () => {
   assert.equal(mvToUni.schedules.weekday.length, 45);
   assert.equal(uniToMv.schedules.weekday.length, 45);
   assert.equal(scToMv.schedules.weekday.length, 45);
-  assert.equal(mvToUni.schedules.saturday.length, 0);
-  assert.equal(mvToUni.schedules.sunday.length, 0);
+  assert.equal(mvToUni.schedules.saturday.length, 42);
+  assert.equal(uniToMv.schedules.saturday.length, 42);
+  assert.equal(scToMv.schedules.saturday.length, 42);
+  assert.equal(mvToUni.schedules.sunday.length, 42);
+  assert.equal(uniToMv.schedules.sunday.length, 42);
+  assert.equal(scToMv.schedules.sunday.length, 42);
 
   const mvToDh = dhRoute.directions.find((d) => d.id === 'mv-to-dh');
   const dhToMv = dhRoute.directions.find((d) => d.id === 'dh-to-mv');
@@ -58,11 +64,15 @@ test('all schedules are HH:MM formatted and strictly ascending', () => {
 });
 
 test('Sunshine City to Monte Vista departures are exactly +10 min after University Station', () => {
-  const uniToMv = uniRoute.directions.find((d) => d.id === 'uni-to-mv').schedules.weekday;
-  const scToMv = uniRoute.directions.find((d) => d.id === 'sc-to-mv').schedules.weekday;
-  assert.equal(scToMv.length, uniToMv.length);
-  for (let i = 0; i < uniToMv.length; i += 1) {
-    assert.equal(scToMv[i], addMinutesToTime(uniToMv[i], 10));
+  const uniDir = uniRoute.directions.find((d) => d.id === 'uni-to-mv');
+  const scDir = uniRoute.directions.find((d) => d.id === 'sc-to-mv');
+  for (const dayType of ['weekday', 'saturday', 'sunday']) {
+    const uniToMv = uniDir.schedules[dayType];
+    const scToMv = scDir.schedules[dayType];
+    assert.equal(scToMv.length, uniToMv.length, `${dayType} length mismatch`);
+    for (let i = 0; i < uniToMv.length; i += 1) {
+      assert.equal(scToMv[i], addMinutesToTime(uniToMv[i], 10), `${dayType}[${i}]`);
+    }
   }
 });
 
@@ -108,22 +118,55 @@ test('computeBusState handles ended service and weekend next-service lookup', ()
   assert.equal(sTueEnd.nextServiceInfo.weekdayIndex, 3); // Wednesday
   assert.equal(sTueEnd.nextServiceInfo.firstTime, '06:50');
 
-  // Friday 2026-12-18 22:00 on University -> skips Sat/Sun -> Monday 06:50
+  // Friday 2026-12-18 22:00 on University -> next service is Saturday 07:25
   const friNight = new Date(2026, 11, 18, 22, 0, 0);
   const sFriEnd = computeBusState(uniRoute, 'mv-to-uni', 'weekday', friNight);
   assert.equal(sFriEnd.status, 'ended');
-  assert.equal(sFriEnd.nextServiceInfo.daysAhead, 3);
-  assert.equal(sFriEnd.nextServiceInfo.weekdayIndex, 1); // Monday
-  assert.equal(sFriEnd.nextServiceInfo.firstTime, '06:50');
+  assert.equal(sFriEnd.nextServiceInfo.daysAhead, 1);
+  assert.equal(sFriEnd.nextServiceInfo.weekdayIndex, 6); // Saturday
+  assert.equal(sFriEnd.nextServiceInfo.firstTime, '07:25');
 
-  // Saturday 2026-12-19 10:00 on University -> no-service-day -> Monday 06:50
+  // Saturday 2026-12-19 07:30 on University (mv-to-uni) -> skips gap after 07:25 -> 08:10
+  const satEarly = new Date(2026, 11, 19, 7, 30, 0);
+  assert.equal(getDayTypeForDate(satEarly), 'saturday');
+  const sSatUniMorning = computeBusState(uniRoute, 'mv-to-uni', 'saturday', satEarly);
+  assert.equal(sSatUniMorning.status, 'upcoming');
+  assert.equal(sSatUniMorning.nextTime, '08:10');
+
+  // Saturday 21:30 on University (mv-to-uni) -> 21:40
+  const satLate = new Date(2026, 11, 19, 21, 30, 0);
+  const sSatUniLate = computeBusState(uniRoute, 'mv-to-uni', 'saturday', satLate);
+  assert.equal(sSatUniLate.status, 'upcoming');
+  assert.equal(sSatUniLate.nextTime, '21:40');
+
+  // Sunday 2026-12-20 22:05 on University (sc-to-mv) -> 22:10; 22:15 -> ended, next Monday 07:20
+  const sunBeforeLast = new Date(2026, 11, 20, 22, 5, 0);
+  const sSunSc = computeBusState(uniRoute, 'sc-to-mv', 'sunday', sunBeforeLast);
+  assert.equal(sSunSc.status, 'upcoming');
+  assert.equal(sSunSc.nextTime, '22:10');
+
+  const sunAfterLast = new Date(2026, 11, 20, 22, 15, 0);
+  const sSunScEnd = computeBusState(uniRoute, 'sc-to-mv', 'sunday', sunAfterLast);
+  assert.equal(sSunScEnd.status, 'ended');
+  assert.equal(sSunScEnd.nextServiceInfo.daysAhead, 1);
+  assert.equal(sSunScEnd.nextServiceInfo.weekdayIndex, 1); // Monday
+  assert.equal(sSunScEnd.nextServiceInfo.firstTime, '07:20');
+
+  // Synthetic weekday-only route verifies no-service-day handling on weekends
+  const weekdayOnlyRoute = {
+    directions: [
+      {
+        id: 'wd-only',
+        schedules: { weekday: ['06:50'], saturday: [], sunday: [] },
+      },
+    ],
+  };
   const satMorning = new Date(2026, 11, 19, 10, 0, 0);
-  assert.equal(getDayTypeForDate(satMorning), 'saturday');
-  const sSatUni = computeBusState(uniRoute, 'mv-to-uni', 'saturday', satMorning);
-  assert.equal(sSatUni.status, 'no-service-day');
-  assert.equal(sSatUni.nextServiceInfo.daysAhead, 2);
-  assert.equal(sSatUni.nextServiceInfo.weekdayIndex, 1);
-  assert.equal(sSatUni.nextServiceInfo.firstTime, '06:50');
+  const sNoService = computeBusState(weekdayOnlyRoute, 'wd-only', 'saturday', satMorning);
+  assert.equal(sNoService.status, 'no-service-day');
+  assert.equal(sNoService.nextServiceInfo.daysAhead, 2);
+  assert.equal(sNoService.nextServiceInfo.weekdayIndex, 1);
+  assert.equal(sNoService.nextServiceInfo.firstTime, '06:50');
 
   // Saturday 10:00 on Diamond Hill (dh-to-mv) -> 16:20
   const sSatDh = computeBusState(dhRoute, 'dh-to-mv', 'saturday', satMorning);
@@ -146,4 +189,22 @@ test('formatCountdown formats English and Chinese clearly', () => {
   assert.equal(formatCountdown(45, 'zh'), '45 秒');
   assert.equal(formatCountdown(125, 'zh'), '2 分 05 秒');
   assert.equal(formatCountdown(4500, 'zh'), '1 小時 15 分');
+});
+
+test('getDayOptionsForRoute merges weekend on University line and keeps separate pills on Diamond Hill', () => {
+  const uniOpts = getDayOptionsForRoute(uniRoute);
+  assert.equal(uniOpts.length, 2);
+  assert.deepEqual(uniOpts[1], {
+    value: 'sunday',
+    matches: ['saturday', 'sunday'],
+    labelKey: 'weekend',
+  });
+  assert.equal(getDayLabelKeyForRoute(uniRoute, 'weekday'), 'weekday');
+  assert.equal(getDayLabelKeyForRoute(uniRoute, 'saturday'), 'weekend');
+  assert.equal(getDayLabelKeyForRoute(uniRoute, 'sunday'), 'weekend');
+
+  const dhOpts = getDayOptionsForRoute(dhRoute);
+  assert.equal(dhOpts.length, 3);
+  assert.equal(getDayLabelKeyForRoute(dhRoute, 'saturday'), 'saturday');
+  assert.equal(getDayLabelKeyForRoute(dhRoute, 'sunday'), 'sunday');
 });

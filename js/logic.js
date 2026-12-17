@@ -224,3 +224,34 @@ export function formatClock(date) {
   const s = String(date.getSeconds()).padStart(2, '0');
   return `${h}:${m}:${s}`;
 }
+
+/**
+ * Return the day-type pill options for a route.
+ * Routes with `mergeWeekend: true` combine Saturday and Sunday/Holiday into one pill.
+ * @param {object} route
+ * @returns {Array<{ value: 'weekday' | 'saturday' | 'sunday', matches: Array<'weekday' | 'saturday' | 'sunday'>, labelKey: string }>}
+ */
+export function getDayOptionsForRoute(route) {
+  if (route && route.mergeWeekend) {
+    return [
+      { value: 'weekday', matches: ['weekday'], labelKey: 'weekday' },
+      { value: 'sunday', matches: ['saturday', 'sunday'], labelKey: 'weekend' },
+    ];
+  }
+  return [
+    { value: 'weekday', matches: ['weekday'], labelKey: 'weekday' },
+    { value: 'saturday', matches: ['saturday'], labelKey: 'saturday' },
+    { value: 'sunday', matches: ['sunday'], labelKey: 'sunday' },
+  ];
+}
+
+/**
+ * Resolve the I18N dayTypes key for a given route and active day type.
+ * @param {object} route
+ * @param {'weekday' | 'saturday' | 'sunday'} dayType
+ * @returns {string}
+ */
+export function getDayLabelKeyForRoute(route, dayType) {
+  const match = getDayOptionsForRoute(route).find((opt) => opt.matches.includes(dayType));
+  return match ? match.labelKey : dayType;
+}

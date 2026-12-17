@@ -5,6 +5,8 @@ import {
   formatClock,
   formatCountdown,
   formatNextServiceLabel,
+  getDayLabelKeyForRoute,
+  getDayOptionsForRoute,
   getDayTypeForDate,
 } from './logic.js';
 
@@ -13,8 +15,6 @@ const STORAGE_KEYS = {
   directions: 'mv_bus_directions',
   lang: 'mv_bus_lang',
 };
-
-const DAY_TYPES = ['weekday', 'saturday', 'sunday'];
 
 function loadSavedDirections() {
   try {
@@ -146,20 +146,20 @@ function renderDestinationTabs() {
   }
 }
 
-function renderDayBar(now) {
+function renderDayBar(route, now) {
   const t = I18N[state.lang];
   const activeDayType = getEffectiveDayType(now);
   const isManual = state.manualDayType !== null;
 
   dom.dayPills.replaceChildren();
-  for (const dayType of DAY_TYPES) {
+  for (const option of getDayOptionsForRoute(route)) {
     const btn = document.createElement('button');
     btn.type = 'button';
-    btn.className = `day-pill${activeDayType === dayType ? ' is-active' : ''}`;
-    btn.textContent = t.dayTypes[dayType];
+    btn.className = `day-pill${option.matches.includes(activeDayType) ? ' is-active' : ''}`;
+    btn.textContent = t.dayTypes[option.labelKey];
     btn.addEventListener('click', () => {
       const todayType = getDayTypeForDate(new Date());
-      state.manualDayType = dayType === todayType ? null : dayType;
+      state.manualDayType = option.matches.includes(todayType) ? null : option.value;
       renderAll();
     });
     dom.dayPills.append(btn);
@@ -412,7 +412,8 @@ function renderTimetable(route, busState, activeDayType) {
 
   const title = document.createElement('h3');
   title.className = 'timetable-title';
-  title.textContent = `${t.fullTimetable} · ${t.dayTypes[activeDayType]}`;
+  const dayLabelKey = getDayLabelKeyForRoute(route, activeDayType);
+  title.textContent = `${t.fullTimetable} · ${t.dayTypes[dayLabelKey]}`;
 
   const count = document.createElement('span');
   count.className = 'timetable-count';
@@ -535,7 +536,7 @@ function renderAll() {
 
   renderHeader(now);
   renderDestinationTabs();
-  renderDayBar(now);
+  renderDayBar(route, now);
   renderDirectionCards(route, activeDirectionId, activeDayType, now);
   renderHeroCard(route, busState, activeDirectionId);
   renderTimetable(route, busState, activeDayType);

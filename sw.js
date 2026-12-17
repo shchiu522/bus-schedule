@@ -1,4 +1,4 @@
-const CACHE_NAME = 'mv-shuttle-v3';
+const CACHE_NAME = 'mv-shuttle-v5';
 
 const PRECACHE_ASSETS = [
   './',
