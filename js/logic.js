@@ -255,3 +255,102 @@ export function getDayLabelKeyForRoute(route, dayType) {
   const match = getDayOptionsForRoute(route).find((opt) => opt.matches.includes(dayType));
   return match ? match.labelKey : dayType;
 }
+
+/**
+ * Format a Date's local calendar day as 'YYYY-MM-DD'.
+ * @param {Date} date
+ * @returns {string}
+ */
+export function getLocalDateKey(date) {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const d = String(date.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+/**
+ * Build a stable identifier for a single-day bus departure reminder.
+ * @param {string} dateKey
+ * @param {string} routeId
+ * @param {string} directionId
+ * @param {string} time
+ * @returns {string}
+ */
+export function buildReminderId(dateKey, routeId, directionId, time) {
+  return `${dateKey}|${routeId}|${directionId}|${time}`;
+}
+
+/**
+ * Create a departure reminder for a selected time slot on `nowDate`'s local calendar day.
+ * Returns null if the departure time has already passed.
+ * If the requested lead time would fall in the past, clamps to 0 min (notify at departure).
+ * @param {{ routeId: string, directionId: string, time: string, leadMinutes: number, nowDate: Date }} params
+ */
+export function createReminder({ routeId, directionId, time, leadMinutes, nowDate }) {
+  const [hoursStr, minsStr] = time.split(':');
+  const hours = Number(hoursStr);
+  const mins = Number(minsStr);
+  const departureDate = new Date(
+    nowDate.getFullYear(),
+    nowDate.getMonth(),
+    nowDate.getDate(),
+    hours,
+    mins,
+    0,
+    0
+  );
+  const departureAtMs = departureDate.getTime();
+  const nowMs = nowDate.getTime();
+
+  if (departureAtMs <= nowMs) {
+    return null;
+  }
+
+  const requestedLead = Math.max(0, Number(leadMinutes) || 0);
+  const rawNotifyAtMs = departureAtMs - requestedLead * 60 * 1000;
+  const effectiveLeadMinutes = rawNotifyAtMs <= nowMs ? 0 : requestedLead;
+  const notifyAtMs = rawNotifyAtMs <= nowMs ? departureAtMs : rawNotifyAtMs;
+
+  const notifyDate = new Date(notifyAtMs);
+  const notifyTime = `${String(notifyDate.getHours()).padStart(2, '0')}:${String(
+    notifyDate.getMinutes()
+  ).padStart(2, '0')}`;
+  const dateKey = getLocalDateKey(nowDate);
+
+  return {
+    id: buildReminderId(dateKey, routeId, directionId, time),
+    dateKey,
+    routeId,
+    directionId,
+    time,
+    notifyTime,
+    leadMinutes: effectiveLeadMinutes,
+    notifyAtMs,
+    departureAtMs,
+    triggered: false,
+  };
+}
+
+/**
+ * Drop reminders that are more than 1 minute past departure, or already triggered and past departure.
+ * @param {Array<object>} reminders
+ * @param {number} nowMs
+ */
+export function pruneReminders(reminders, nowMs) {
+  return reminders.filter((r) => {
+    if (nowMs > r.departureAtMs + 60_000) return false;
+    if (r.triggered && nowMs > r.departureAtMs) return false;
+    return true;
+  });
+}
+
+/**
+ * Return untriggered reminders whose notify window is active.
+ * @param {Array<object>} reminders
+ * @param {number} nowMs
+ */
+export function findDueReminders(reminders, nowMs) {
+  return reminders.filter(
+    (r) => !r.triggered && nowMs >= r.notifyAtMs && nowMs <= r.departureAtMs + 120_000
+  );
+}

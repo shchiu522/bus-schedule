@@ -1,20 +1,28 @@
 import { ROUTES, NOTICES, I18N } from './schedules.js';
 import {
   addMinutesToTime,
+  buildReminderId,
   computeBusState,
+  createReminder,
+  findDueReminders,
   formatClock,
   formatCountdown,
   formatNextServiceLabel,
   getDayLabelKeyForRoute,
   getDayOptionsForRoute,
   getDayTypeForDate,
+  getLocalDateKey,
+  pruneReminders,
 } from './logic.js';
 
 const STORAGE_KEYS = {
   routeId: 'mv_bus_route_id',
   directions: 'mv_bus_directions',
   lang: 'mv_bus_lang',
+  reminders: 'mv_bus_reminders',
 };
+
+const REMINDER_LEAD_MINUTES = 5;
 
 function loadSavedDirections() {
   try {
@@ -46,6 +54,17 @@ function loadInitialRouteId() {
   return ROUTES[0].id;
 }
 
+function loadSavedReminders() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEYS.reminders);
+    const parsed = raw ? JSON.parse(raw) : [];
+    if (!Array.isArray(parsed)) return [];
+    return pruneReminders(parsed, Date.now());
+  } catch {
+    return [];
+  }
+}
+
 const state = {
   routeId: loadInitialRouteId(),
   directionByRoute: loadSavedDirections(),
@@ -53,6 +72,7 @@ const state = {
   manualDayType: null, // null means Auto (follows current date)
   lastAutoDateKey: '',
   deferredPrompt: null,
+  reminders: loadSavedReminders(),
 };
 
 const dom = {
@@ -72,8 +92,200 @@ const dom = {
   timetableCard: document.getElementById('timetableCard'),
   noticesSummary: document.getElementById('noticesSummary'),
   noticesBody: document.getElementById('noticesBody'),
+  toastContainer: document.getElementById('toastContainer'),
   themeMeta: document.querySelector('meta[name="theme-color"]'),
 };
+
+function saveReminders() {
+  try {
+    localStorage.setItem(STORAGE_KEYS.reminders, JSON.stringify(state.reminders));
+  } catch {
+    // ignore storage errors
+  }
+}
+
+function formatTemplate(template, vars) {
+  return template.replace(/\{(\w+)\}/g, (_, key) =>
+    vars[key] !== undefined ? String(vars[key]) : ''
+  );
+}
+
+function createBellIcon(filled = false, size = 14) {
+  const ns = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(ns, 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('width', String(size));
+  svg.setAttribute('height', String(size));
+  svg.setAttribute('fill', filled ? 'currentColor' : 'none');
+  svg.setAttribute('stroke', 'currentColor');
+  svg.setAttribute('stroke-width', '2');
+  svg.setAttribute('stroke-linecap', 'round');
+  svg.setAttribute('stroke-linejoin', 'round');
+  svg.setAttribute('aria-hidden', 'true');
+
+  const path = document.createElementNS(ns, 'path');
+  path.setAttribute('d', 'M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9');
+  const clapper = document.createElementNS(ns, 'path');
+  clapper.setAttribute('d', 'M13.73 21a2 2 0 0 1-3.46 0');
+  svg.append(path, clapper);
+  return svg;
+}
+
+function showToast(message, { isAlert = false, durationMs = 3500 } = {}) {
+  if (!dom.toastContainer) return;
+  const toast = document.createElement('div');
+  toast.className = `toast${isAlert ? ' is-alert' : ''}`;
+  toast.setAttribute('role', isAlert ? 'alert' : 'status');
+  toast.textContent = message;
+  dom.toastContainer.append(toast);
+
+  window.setTimeout(() => {
+    toast.classList.add('is-leaving');
+    window.setTimeout(() => toast.remove(), 220);
+  }, durationMs);
+}
+
+function getReminderForSlot(dateKey, routeId, directionId, time) {
+  const id = buildReminderId(dateKey, routeId, directionId, time);
+  return state.reminders.find((r) => r.id === id) || null;
+}
+
+function removeReminderById(id) {
+  const target = state.reminders.find((r) => r.id === id);
+  if (!target) return;
+  state.reminders = state.reminders.filter((r) => r.id !== id);
+  saveReminders();
+  const t = I18N[state.lang];
+  showToast(formatTemplate(t.reminderCancelledToast, { time: target.time }));
+  renderAll();
+}
+
+async function toggleReminder(route, direction, time) {
+  const now = new Date();
+  const t = I18N[state.lang];
+  const todayKey = getLocalDateKey(now);
+  const existing = getReminderForSlot(todayKey, route.id, direction.id, time);
+
+  if (existing) {
+    state.reminders = state.reminders.filter((r) => r.id !== existing.id);
+    saveReminders();
+    showToast(formatTemplate(t.reminderCancelledToast, { time }));
+    renderAll();
+    return;
+  }
+
+  if ('Notification' in window && Notification.permission === 'default') {
+    try {
+      await Notification.requestPermission();
+    } catch {
+      // Fall back to in-app alert toast if prompt fails
+    }
+  }
+
+  const reminder = createReminder({
+    routeId: route.id,
+    directionId: direction.id,
+    time,
+    leadMinutes: REMINDER_LEAD_MINUTES,
+    nowDate: new Date(),
+  });
+  if (!reminder) return;
+
+  state.reminders.push(reminder);
+  state.reminders.sort((a, b) => a.notifyAtMs - b.notifyAtMs);
+  saveReminders();
+
+  const msg =
+    reminder.leadMinutes === 0
+      ? formatTemplate(t.reminderSetClampedToast, { time: reminder.time })
+      : formatTemplate(t.reminderSetToast, {
+          time: reminder.time,
+          notifyTime: reminder.notifyTime,
+        });
+  showToast(msg);
+  renderAll();
+}
+
+function getDirectionLabelByIds(routeId, directionId) {
+  const route = ROUTES.find((r) => r.id === routeId);
+  const direction = route?.directions.find((d) => d.id === directionId);
+  return direction ? direction.label[state.lang] : '';
+}
+
+function deliverSystemNotification(title, body, tag) {
+  const options = {
+    body,
+    tag,
+    icon: './icons/icon-192.png',
+    badge: './icons/icon-192.png',
+    renotify: true,
+    data: { url: './' },
+  };
+
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.ready
+      .then((reg) => reg.showNotification(title, options))
+      .catch(() => {
+        try {
+          new Notification(title, options);
+        } catch {
+          // ignore if Notification constructor is unavailable
+        }
+      });
+    return;
+  }
+
+  try {
+    new Notification(title, options);
+  } catch {
+    // ignore
+  }
+}
+
+function checkDueReminders(now) {
+  const nowMs = now.getTime();
+  const pruned = pruneReminders(state.reminders, nowMs);
+  let changed = pruned.length !== state.reminders.length;
+  state.reminders = pruned;
+
+  const due = findDueReminders(state.reminders, nowMs);
+  if (due.length > 0) {
+    const t = I18N[state.lang];
+    for (const reminder of due) {
+      reminder.triggered = true;
+      changed = true;
+
+      const directionLabel = getDirectionLabelByIds(reminder.routeId, reminder.directionId);
+      const body =
+        reminder.leadMinutes > 0
+          ? formatTemplate(t.notificationBodyLead, {
+              direction: directionLabel,
+              time: reminder.time,
+              lead: reminder.leadMinutes,
+            })
+          : formatTemplate(t.notificationBodyNow, {
+              direction: directionLabel,
+              time: reminder.time,
+            });
+
+      showToast(`${t.notificationTitle}: ${body}`, { isAlert: true, durationMs: 6500 });
+      if (typeof navigator.vibrate === 'function') {
+        try {
+          navigator.vibrate([180, 80, 180]);
+        } catch {
+          // ignore
+        }
+      }
+      if ('Notification' in window && Notification.permission === 'granted') {
+        deliverSystemNotification(t.notificationTitle, body, reminder.id);
+      }
+    }
+  }
+
+  if (changed) {
+    saveReminders();
+  }
+}
 
 function getActiveRoute() {
   return ROUTES.find((r) => r.id === state.routeId) || ROUTES[0];
@@ -316,12 +528,34 @@ function renderHeroCard(route, busState, activeDirectionId) {
   }
   top.append(kicker);
 
+  const topActions = document.createElement('div');
+  topActions.className = 'hero-top-actions';
+
   if (busState.justDeparted) {
     const justLeft = document.createElement('span');
     justLeft.className = 'just-departed-pill';
     justLeft.textContent = `${t.justDeparted} (${busState.prevTime})`;
-    top.append(justLeft);
+    topActions.append(justLeft);
   }
+
+  const todayKey = getLocalDateKey(new Date());
+  const isNextReminded = Boolean(
+    getReminderForSlot(todayKey, route.id, busState.direction.id, busState.nextTime)
+  );
+  const notifyBtn = document.createElement('button');
+  notifyBtn.type = 'button';
+  notifyBtn.className = `hero-notify-btn${isNextReminded ? ' is-active' : ''}`;
+  notifyBtn.setAttribute('aria-pressed', String(isNextReminded));
+  notifyBtn.append(createBellIcon(isNextReminded, 14));
+  const notifyLabel = document.createElement('span');
+  notifyLabel.textContent = isNextReminded ? t.notifiedBtn : t.notifyBtn;
+  notifyBtn.append(notifyLabel);
+  notifyBtn.addEventListener('click', () => {
+    toggleReminder(route, busState.direction, busState.nextTime);
+  });
+  topActions.append(notifyBtn);
+
+  top.append(topActions);
 
   const main = document.createElement('div');
   main.className = 'hero-main';
@@ -430,6 +664,72 @@ function renderTimetable(route, busState, activeDayType) {
     return;
   }
 
+  const todayKey = getLocalDateKey(new Date());
+
+  // Reminder toolbar (fixed 5 min before departure)
+  const toolbar = document.createElement('div');
+  toolbar.className = 'reminder-toolbar';
+
+  const hint = document.createElement('span');
+  hint.className = 'reminder-hint';
+  hint.append(createBellIcon(false, 13));
+  const hintText = document.createElement('span');
+  hintText.textContent = t.reminderHint;
+  hint.append(hintText);
+
+  toolbar.append(hint);
+  dom.timetableCard.append(toolbar);
+
+  // Permission notice when blocked or unsupported
+  if (!('Notification' in window)) {
+    const note = document.createElement('p');
+    note.className = 'permission-note';
+    note.textContent = t.permissionUnsupportedNote;
+    dom.timetableCard.append(note);
+  } else if (Notification.permission === 'denied') {
+    const note = document.createElement('p');
+    note.className = 'permission-note is-warning';
+    note.textContent = t.permissionDeniedNote;
+    dom.timetableCard.append(note);
+  }
+
+  // Active reminders summary
+  if (state.reminders.length > 0) {
+    const activeWrap = document.createElement('div');
+    activeWrap.className = 'active-reminders';
+
+    const activeLabel = document.createElement('div');
+    activeLabel.className = 'active-reminders-title';
+    activeLabel.textContent = `${t.activeRemindersHeading} (${state.reminders.length})`;
+    activeWrap.append(activeLabel);
+
+    const chipList = document.createElement('div');
+    chipList.className = 'reminder-chip-list';
+
+    for (const reminder of state.reminders) {
+      const chip = document.createElement('div');
+      chip.className = 'reminder-chip';
+
+      const text = document.createElement('span');
+      text.className = 'reminder-chip-text';
+      const dirLabel = getDirectionLabelByIds(reminder.routeId, reminder.directionId);
+      text.textContent = `${reminder.time} · ${dirLabel} (${t.alertAtPrefix} ${reminder.notifyTime})`;
+
+      const removeBtn = document.createElement('button');
+      removeBtn.type = 'button';
+      removeBtn.className = 'reminder-remove-btn';
+      removeBtn.setAttribute('aria-label', `${t.cancelReminder} ${reminder.time}`);
+      removeBtn.textContent = '×';
+      removeBtn.addEventListener('click', () => removeReminderById(reminder.id));
+
+      chip.append(createBellIcon(true, 12), text, removeBtn);
+      chipList.append(chip);
+    }
+
+    activeWrap.append(chipList);
+    dom.timetableCard.append(activeWrap);
+  }
+
   const amItems = [];
   const pmItems = [];
   busState.times.forEach((time, idx) => {
@@ -454,18 +754,41 @@ function renderTimetable(route, busState, activeDayType) {
     grid.className = 'time-grid';
 
     for (const item of items) {
-      const cell = document.createElement('div');
-      cell.className = 'time-cell';
-
       const isPast =
         busState.status === 'ended' ||
         (busState.status === 'upcoming' && item.idx < busState.nextIndex);
       const isNext = busState.status === 'upcoming' && item.idx === busState.nextIndex;
+      const isReminded = Boolean(
+        getReminderForSlot(todayKey, route.id, busState.direction.id, item.time)
+      );
 
-      if (isPast) cell.classList.add('is-past');
+      const cell = document.createElement('button');
+      cell.type = 'button';
+      cell.className = 'time-cell';
+
+      if (isPast) {
+        cell.classList.add('is-past');
+        cell.disabled = true;
+      } else {
+        cell.setAttribute('aria-pressed', String(isReminded));
+        cell.addEventListener('click', () => {
+          toggleReminder(route, busState.direction, item.time);
+        });
+      }
+
       if (isNext) cell.classList.add('is-next');
+      if (isReminded) cell.classList.add('is-reminded');
 
-      cell.textContent = item.time;
+      const timeText = document.createElement('span');
+      timeText.textContent = item.time;
+      cell.append(timeText);
+
+      if (isReminded) {
+        const bellWrap = document.createElement('span');
+        bellWrap.className = 'time-bell';
+        bellWrap.append(createBellIcon(true, 11));
+        cell.append(bellWrap);
+      }
 
       if (isNext) {
         const badge = document.createElement('span');
@@ -518,6 +841,7 @@ function renderNotices() {
 
 function renderAll() {
   const now = new Date();
+  checkDueReminders(now);
   const dateKey = `${now.getFullYear()}-${now.getMonth()}-${now.getDate()}`;
   if (state.lastAutoDateKey && state.lastAutoDateKey !== dateKey) {
     // Roll over midnight cleanly when in auto mode

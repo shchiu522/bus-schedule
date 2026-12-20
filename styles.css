@@ -467,6 +467,44 @@ body[data-route="diamond-hill"] .hero-card {
   border: 1px solid var(--urgent-border);
 }
 
+.hero-top-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.hero-notify-btn {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  background: rgba(255, 255, 255, 0.12);
+  color: #ffffff;
+  border-radius: 999px;
+  padding: 4px 10px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, transform 0.1s ease;
+}
+
+.hero-notify-btn:hover {
+  background: rgba(255, 255, 255, 0.22);
+}
+
+.hero-notify-btn:active {
+  transform: scale(0.97);
+}
+
+.hero-notify-btn.is-active {
+  background: rgba(251, 191, 36, 0.24);
+  border-color: #ffda80;
+  color: #ffda80;
+}
+
 .just-departed-pill {
   font-size: 0.72rem;
   font-weight: 600;
@@ -702,11 +740,117 @@ body[data-route="diamond-hill"] .hero-card {
   gap: 7px;
 }
 
+/* Reminder Controls */
+.reminder-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  padding: 9px 11px;
+  margin-bottom: 12px;
+  border-radius: var(--radius-md);
+  background: var(--surface-muted);
+  border: 1px solid var(--border);
+}
+
+.reminder-hint {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.76rem;
+  color: var(--text-secondary);
+  font-weight: 600;
+}
+
+.permission-note {
+  margin: 0 0 12px;
+  padding: 8px 11px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--surface-muted);
+  font-size: 0.76rem;
+  color: var(--text-secondary);
+}
+
+.permission-note.is-warning {
+  border-color: var(--urgent-border);
+  background: var(--urgent-soft);
+  color: var(--urgent);
+  font-weight: 600;
+}
+
+.active-reminders {
+  margin-bottom: 14px;
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--urgent-border);
+  background: var(--urgent-soft);
+}
+
+.active-reminders-title {
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--urgent);
+  margin-bottom: 7px;
+}
+
+.reminder-chip-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.reminder-chip {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 8px 5px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  border: 1px solid var(--urgent-border);
+  color: var(--text);
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+.reminder-chip svg {
+  color: var(--urgent);
+  flex-shrink: 0;
+}
+
+.reminder-chip-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.reminder-remove-btn {
+  appearance: none;
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 1.05rem;
+  line-height: 1;
+  padding: 2px 6px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.reminder-remove-btn:hover {
+  background: var(--surface-muted);
+  color: var(--text);
+}
+
 .time-cell {
+  appearance: none;
+  font: inherit;
   position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
+  gap: 4px;
   padding: 8px 6px;
   border-radius: var(--radius-sm);
   border: 1px solid var(--border);
@@ -714,11 +858,28 @@ body[data-route="diamond-hill"] .hero-card {
   font-size: 0.88rem;
   font-weight: 600;
   color: var(--text);
+  cursor: pointer;
+  transition: border-color 0.15s ease, background-color 0.15s ease, transform 0.1s ease, box-shadow 0.15s ease;
+}
+
+.time-cell:not(:disabled):hover {
+  border-color: var(--accent-border);
+  background: var(--accent-soft);
+}
+
+.time-cell:not(:disabled):active {
+  transform: scale(0.97);
+}
+
+.time-cell:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 
 .time-cell.is-past {
   opacity: 0.42;
   background: transparent;
+  cursor: default;
 }
 
 .time-cell.is-next {
@@ -727,6 +888,33 @@ body[data-route="diamond-hill"] .hero-card {
   border-color: var(--accent);
   font-weight: 800;
   box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+.time-cell.is-next:not(:disabled):hover {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.time-cell.is-reminded:not(.is-next) {
+  background: var(--urgent-soft);
+  border-color: var(--urgent);
+  color: var(--text);
+  font-weight: 700;
+}
+
+.time-cell.is-reminded.is-next {
+  border-color: var(--urgent);
+  box-shadow: 0 0 0 3px var(--urgent-soft);
+}
+
+.time-bell {
+  display: inline-flex;
+  align-items: center;
+  color: var(--urgent);
+}
+
+.time-cell.is-next .time-bell {
+  color: var(--accent-contrast);
 }
 
 .time-next-badge {
@@ -819,6 +1007,44 @@ body[data-route="diamond-hill"] .hero-card {
 
 .control-room-link:hover {
   text-decoration: underline;
+}
+
+/* Toast Notifications */
+.toast-container {
+  position: fixed;
+  left: 50%;
+  bottom: max(18px, env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  width: min(calc(100% - 28px), 440px);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  z-index: 1000;
+  pointer-events: none;
+}
+
+.toast {
+  background: var(--text);
+  color: var(--surface);
+  border-radius: 12px;
+  padding: 10px 14px;
+  font-size: 0.82rem;
+  font-weight: 600;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.25);
+  text-align: center;
+  opacity: 1;
+  transition: opacity 0.2s ease, transform 0.2s ease;
+}
+
+.toast.is-alert {
+  background: var(--urgent);
+  color: #111827;
+  font-weight: 700;
+}
+
+.toast.is-leaving {
+  opacity: 0;
+  transform: translateY(8px);
 }
 
 button { font-family: inherit; }

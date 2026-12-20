@@ -25,6 +25,7 @@ Defined in `js/schedules.js` (`ROUTES`, `NOTICES`, `I18N`):
 - **Auto Day-Type Detection + Manual Override**: Automatically selects `weekday`, `saturday`, or `sunday` from the system date, with a manual selector (merged `Sat, Sun & Holiday` / `星期六、日及公眾假期` pill on the University line; separate `Saturday` and `Sun & Holiday` pills on Diamond Hill) and **Reset to Today** button (useful for Hong Kong public holidays falling on weekdays).
 - **Empty / After-Hours States**: Shows the next calendar service day and first departure time when service has ended for the day or when viewing a Mon–Fri-only route on a weekend.
 - **Bilingual UI (`EN` / `繁體`) & Responsive Theme**: Supports English and Traditional Chinese, automatic light/dark mode (`prefers-color-scheme`), `localStorage` persistence for route/direction/language, and `beforeinstallprompt` PWA installation.
+- **Time-Slot Notifications & Alerts**: Tap any upcoming timetable slot (or the bell button in the departure card) to schedule a local browser/Service Worker notification 5 minutes before departure (clamped to departure time if less than 5 min away), with in-app toast fallback, an Active Alerts list, and Service Worker `push` + `notificationclick` handlers.
 - **Official Rules & Contact**: Collapsible rules panel with a clickable `tel:21873255` link for the 24-hour Security Control Room.
 
 ## File Structure
@@ -32,10 +33,10 @@ Defined in `js/schedules.js` (`ROUTES`, `NOTICES`, `I18N`):
 - `index.html` — App shell, header clock/controls, destination tabs, departure panel (`heroCard`, direction selector, notices), and full timetable container.
 - `styles.css` — Responsive layout, route-scoped CSS variables, light/dark mode styling, departure card skyline styling, and AM/PM timetable grid.
 - `js/schedules.js` — Schedule datasets (`ROUTES`), official rules (`NOTICES`), and bilingual UI strings (`I18N`).
-- `js/logic.js` — Pure schedule and countdown functions (`parseTimeToSeconds`, `addMinutesToTime`, `getDayTypeForDate`, `findNextServiceDay`, `computeBusState`, `formatCountdown`, `formatNextServiceLabel`, `formatClock`).
+- `js/logic.js` — Pure schedule, countdown, and reminder functions (`parseTimeToSeconds`, `addMinutesToTime`, `getDayTypeForDate`, `getDayOptionsForRoute`, `getDayLabelKeyForRoute`, `findNextServiceDay`, `computeBusState`, `formatCountdown`, `formatNextServiceLabel`, `formatClock`, `getLocalDateKey`, `buildReminderId`, `createReminder`, `pruneReminders`, `findDueReminders`).
 - `js/app.js` — UI state management, DOM rendering, 1-second timer, `localStorage` persistence, `beforeinstallprompt` install button, and Service Worker registration with `controllerchange` reload.
 - `manifest.webmanifest` — Standalone PWA manifest using relative (`./`) paths.
-- `sw.js` — Service Worker (`CACHE_NAME = 'mv-shuttle-v5'`) using network-first with cache fallback and precached static assets (`PRECACHE_ASSETS`).
+- `sw.js` — Service Worker (`CACHE_NAME = 'mv-shuttle-v7'`) using network-first with cache fallback, precached static assets (`PRECACHE_ASSETS`), and `push` / `notificationclick` handlers.
 - `icons/` — App and UI SVG/PNG assets (`icon.svg`, `harbour.svg`, `icon-192.png`, `icon-512.png`, `icon-maskable-512.png`, `apple-touch-icon.png`).
 - `tests/schedule.test.mjs` — Node built-in test suite verifying trip counts, ascending `HH:MM` formatting, `+10 min` stop offset, `computeBusState` edge cases, and countdown formatting.
 

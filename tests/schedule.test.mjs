@@ -4,12 +4,17 @@ import assert from 'node:assert/strict';
 import { ROUTES } from '../js/schedules.js';
 import {
   addMinutesToTime,
+  buildReminderId,
   computeBusState,
+  createReminder,
+  findDueReminders,
   formatCountdown,
   getDayLabelKeyForRoute,
   getDayOptionsForRoute,
   getDayTypeForDate,
+  getLocalDateKey,
   parseTimeToSeconds,
+  pruneReminders,
 } from '../js/logic.js';
 
 const uniRoute = ROUTES.find((r) => r.id === 'university');
@@ -207,4 +212,71 @@ test('getDayOptionsForRoute merges weekend on University line and keeps separate
   assert.equal(dhOpts.length, 3);
   assert.equal(getDayLabelKeyForRoute(dhRoute, 'saturday'), 'saturday');
   assert.equal(getDayLabelKeyForRoute(dhRoute, 'sunday'), 'sunday');
+});
+
+test('reminder helpers build ids, clamp lead times, trigger due alerts, and prune expired entries', () => {
+  const now = new Date(2026, 11, 20, 17, 2, 0); // 2026-12-20 17:02:00
+  const dateKey = getLocalDateKey(now);
+  assert.equal(dateKey, '2026-12-20');
+  assert.equal(
+    buildReminderId(dateKey, 'university', 'mv-to-uni', '17:15'),
+    '2026-12-20|university|mv-to-uni|17:15'
+  );
+
+  // Past departure returns null
+  assert.equal(
+    createReminder({
+      routeId: 'university',
+      directionId: 'mv-to-uni',
+      time: '17:00',
+      leadMinutes: 5,
+      nowDate: now,
+    }),
+    null
+  );
+
+  // Normal lead time (17:15 with 5 min lead -> alerts at 17:10)
+  const rNormal = createReminder({
+    routeId: 'university',
+    directionId: 'mv-to-uni',
+    time: '17:15',
+    leadMinutes: 5,
+    nowDate: now,
+  });
+  assert.ok(rNormal);
+  assert.equal(rNormal.notifyTime, '17:10');
+  assert.equal(rNormal.leadMinutes, 5);
+  assert.equal(rNormal.triggered, false);
+
+  // Clamped lead time (17:05 is only 3 min away, 5 min lead -> clamps to 0 min at 17:05)
+  const rClamped = createReminder({
+    routeId: 'university',
+    directionId: 'mv-to-uni',
+    time: '17:05',
+    leadMinutes: 5,
+    nowDate: now,
+  });
+  assert.ok(rClamped);
+  assert.equal(rClamped.notifyTime, '17:05');
+  assert.equal(rClamped.leadMinutes, 0);
+
+  // At 17:02 nothing is due
+  assert.equal(findDueReminders([rNormal, rClamped], now.getTime()).length, 0);
+
+  // At 17:05:00 clamped reminder is due
+  const at1705 = new Date(2026, 11, 20, 17, 5, 0).getTime();
+  const dueAt1705 = findDueReminders([rNormal, rClamped], at1705);
+  assert.equal(dueAt1705.length, 1);
+  assert.equal(dueAt1705[0].time, '17:05');
+
+  // After triggering rClamped, it is pruned once past departure while rNormal stays
+  const triggeredClamped = { ...rClamped, triggered: true };
+  const after1705 = new Date(2026, 11, 20, 17, 5, 30).getTime();
+  const remaining = pruneReminders([rNormal, triggeredClamped], after1705);
+  assert.equal(remaining.length, 1);
+  assert.equal(remaining[0].time, '17:15');
+
+  // Untriggered reminder more than 1 min past departure is pruned
+  const at1717 = new Date(2026, 11, 20, 17, 17, 0).getTime();
+  assert.equal(pruneReminders([rNormal], at1717).length, 0);
 });
