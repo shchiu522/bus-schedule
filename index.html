@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>Monte Vista Shuttle · 翠擁華庭專巴</title>
   <meta name="description" content="Live next-bus countdown and timetable for Monte Vista (翠擁華庭) shuttle buses to University Station, Sunshine City, and Diamond Hill.">
-  <meta name="theme-color" content="#0f766e">
+  <meta name="theme-color" content="#0f5c4d">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="Monte Vista Bus">
@@ -13,6 +13,14 @@
   <link rel="icon" type="image/svg+xml" href="./icons/icon.svg">
   <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png">
   <link rel="apple-touch-icon" sizes="180x180" href="./icons/apple-touch-icon.png">
+  <script>
+    try {
+      var savedTheme = localStorage.getItem('mv_bus_theme');
+      if (savedTheme === 'light' || savedTheme === 'dark') {
+        document.documentElement.dataset.theme = savedTheme;
+      }
+    } catch (e) {}
+  </script>
   <link rel="stylesheet" href="./styles.css">
 </head>
 <body data-route="university">
@@ -37,6 +45,9 @@
         </div>
       </div>
 
+      <!-- Primary Destination Tabs (desktop header) -->
+      <nav class="dest-tabs" id="destTabs" role="tablist" aria-label="Bus Destination"></nav>
+
       <div class="header-controls">
         <div class="clock-pill" aria-live="off">
           <span id="liveClock" class="clock-time">--:--:--</span>
@@ -48,6 +59,7 @@
         <button id="installBtn" class="icon-btn install-btn" type="button" hidden>
           Install
         </button>
+        <button id="themeBtn" class="icon-btn theme-btn" type="button" aria-label="Switch color theme"></button>
         <button id="langBtn" class="icon-btn" type="button" aria-label="Switch language">
           繁體
         </button>
@@ -55,44 +67,30 @@
     </header>
 
     <main class="app-main">
-      <!-- Primary Destination Tabs -->
-      <nav class="dest-tabs" id="destTabs" role="tablist" aria-label="Bus Destination"></nav>
-
-      <!-- Active Tab Panel -->
+      <!-- Active Route Panel -->
       <section id="routePanel" class="route-panel" role="tabpanel">
-        <!-- Day-Type Selector -->
-        <div class="day-bar">
-          <div class="day-pills" id="dayPills" role="group" aria-label="Schedule Day Type"></div>
-          <div class="day-meta">
-            <span id="dayStatusPill" class="status-tag">Auto</span>
-            <button id="resetDayBtn" class="reset-btn" type="button" hidden>Reset to Today</button>
-          </div>
-        </div>
+        <!-- Slim Manual Day-Type Banner (only visible when manually overridden) -->
+        <div id="manualDayBanner" class="manual-day-banner" hidden aria-live="polite"></div>
 
-        <div class="departure-panel">
-          <!-- Location & Walking Travel-Time Banner -->
-          <section id="locationBanner" class="location-banner" hidden aria-live="polite"></section>
+        <!-- Next Bus Hero Card (includes inline direction switcher, walk pacing, stop timeline & following chips) -->
+        <section id="heroCard" class="hero-card" aria-live="polite"></section>
 
-          <!-- Next Bus Hero Card -->
-          <section id="heroCard" class="hero-card" aria-live="polite"></section>
-
-          <!-- Direction / Boarding Point Selector -->
-          <div class="section-block">
-            <div id="directionsHeading" class="section-label">Direction / Boarding Point</div>
-            <div class="direction-grid" id="directionGrid"></div>
-          </div>
-
-          <!-- Official Notices -->
-          <details class="notices-card" id="noticesCard">
-            <summary id="noticesSummary">Official Rules &amp; 24h Control Room</summary>
-            <div class="notices-body" id="noticesBody"></div>
-          </details>
-        </div>
-
-        <!-- Full Timetable Card -->
+        <!-- Full Timetable Card (includes integrated day-type pills & Hide/Show past toggle) -->
         <section id="timetableCard" class="timetable-card"></section>
+
+        <!-- Official Notices (below timetable on mobile, below hero card on desktop) -->
+        <details class="notices-card" id="noticesCard">
+          <summary id="noticesSummary">Official Rules &amp; 24h Control Room</summary>
+          <div class="notices-body" id="noticesBody"></div>
+        </details>
       </section>
     </main>
+
+    <!-- Floating Mobile Bottom Dock (< 850px) -->
+    <nav class="bottom-dock" id="bottomDock" aria-label="Quick Route & Location Navigation">
+      <div class="dock-tabs" id="dockTabs" role="tablist" aria-label="Bus Destination"></div>
+      <button id="dockLocateBtn" class="dock-locate-btn" type="button" aria-label="Detect closest bus stop"></button>
+    </nav>
 
     <div id="toastContainer" class="toast-container" aria-live="assertive"></div>
   </div>

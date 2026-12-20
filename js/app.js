@@ -24,6 +24,7 @@ const STORAGE_KEYS = {
   directions: 'mv_bus_directions',
   lang: 'mv_bus_lang',
   reminders: 'mv_bus_reminders',
+  theme: 'mv_bus_theme',
 };
 
 const REMINDER_LEAD_MINUTES = 5;
@@ -69,11 +70,23 @@ function loadSavedReminders() {
   }
 }
 
+function loadInitialTheme() {
+  try {
+    const saved = localStorage.getItem(STORAGE_KEYS.theme);
+    if (saved === 'light' || saved === 'dark' || saved === 'auto') return saved;
+  } catch {
+    // ignore storage errors
+  }
+  return 'auto';
+}
+
 const state = {
   routeId: loadInitialRouteId(),
   directionByRoute: loadSavedDirections(),
   lang: loadInitialLang(),
+  themeMode: loadInitialTheme(), // 'auto' | 'light' | 'dark'
   manualDayType: null, // null means Auto (follows current date)
+  hidePast: true,
   lastAutoDateKey: '',
   deferredPrompt: null,
   reminders: loadSavedReminders(),
@@ -93,14 +106,12 @@ const dom = {
   liveDay: document.getElementById('liveDay'),
   locateBtn: document.getElementById('locateBtn'),
   installBtn: document.getElementById('installBtn'),
+  themeBtn: document.getElementById('themeBtn'),
   langBtn: document.getElementById('langBtn'),
   destTabs: document.getElementById('destTabs'),
-  dayPills: document.getElementById('dayPills'),
-  dayStatusPill: document.getElementById('dayStatusPill'),
-  resetDayBtn: document.getElementById('resetDayBtn'),
-  directionsHeading: document.getElementById('directionsHeading'),
-  directionGrid: document.getElementById('directionGrid'),
-  locationBanner: document.getElementById('locationBanner'),
+  dockTabs: document.getElementById('dockTabs'),
+  dockLocateBtn: document.getElementById('dockLocateBtn'),
+  manualDayBanner: document.getElementById('manualDayBanner'),
   heroCard: document.getElementById('heroCard'),
   timetableCard: document.getElementById('timetableCard'),
   noticesSummary: document.getElementById('noticesSummary'),
@@ -316,9 +327,80 @@ function getEffectiveDayType(now) {
   return state.manualDayType || getDayTypeForDate(now);
 }
 
+function getThemeModeLabel(mode, t) {
+  if (mode === 'light') return t.themeLight;
+  if (mode === 'dark') return t.themeDark;
+  return t.themeAuto;
+}
+
+function createThemeIcon(mode, size = 15) {
+  const ns = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(ns, 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('width', String(size));
+  svg.setAttribute('height', String(size));
+  svg.setAttribute('fill', 'none');
+  svg.setAttribute('stroke', 'currentColor');
+  svg.setAttribute('stroke-width', '2');
+  svg.setAttribute('stroke-linecap', 'round');
+  svg.setAttribute('stroke-linejoin', 'round');
+  svg.setAttribute('aria-hidden', 'true');
+
+  if (mode === 'light') {
+    const circle = document.createElementNS(ns, 'circle');
+    circle.setAttribute('cx', '12');
+    circle.setAttribute('cy', '12');
+    circle.setAttribute('r', '4');
+    svg.append(circle);
+    const rays = [
+      ['12', '2', '12', '4'],
+      ['12', '20', '12', '22'],
+      ['4.93', '4.93', '6.34', '6.34'],
+      ['17.66', '17.66', '19.07', '19.07'],
+      ['2', '12', '4', '12'],
+      ['20', '12', '22', '12'],
+      ['4.93', '19.07', '6.34', '17.66'],
+      ['17.66', '6.34', '19.07', '4.93'],
+    ];
+    for (const [x1, y1, x2, y2] of rays) {
+      const line = document.createElementNS(ns, 'line');
+      line.setAttribute('x1', x1);
+      line.setAttribute('y1', y1);
+      line.setAttribute('x2', x2);
+      line.setAttribute('y2', y2);
+      svg.append(line);
+    }
+  } else if (mode === 'dark') {
+    const path = document.createElementNS(ns, 'path');
+    path.setAttribute('d', 'M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z');
+    svg.append(path);
+  } else {
+    const circle = document.createElementNS(ns, 'circle');
+    circle.setAttribute('cx', '12');
+    circle.setAttribute('cy', '12');
+    circle.setAttribute('r', '9');
+    const half = document.createElementNS(ns, 'path');
+    half.setAttribute('d', 'M12 3a9 9 0 0 0 0 18z');
+    half.setAttribute('fill', 'currentColor');
+    half.setAttribute('stroke', 'none');
+    svg.append(circle, half);
+  }
+  return svg;
+}
+
+function applyThemeMode() {
+  if (state.themeMode === 'light' || state.themeMode === 'dark') {
+    document.documentElement.dataset.theme = state.themeMode;
+  } else {
+    delete document.documentElement.dataset.theme;
+  }
+}
+
 function updateThemeColor(route) {
-  const isDark =
+  const prefersDark =
     window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+  const isDark =
+    state.themeMode === 'dark' || (state.themeMode === 'auto' && prefersDark);
   const color = isDark ? route.accent.dark : route.accent.light;
   if (dom.themeMeta) {
     dom.themeMeta.setAttribute('content', color);
@@ -436,51 +518,97 @@ function requestUserLocation({ autoSwitch = true, silent = false } = {}) {
   );
 }
 
-function renderLocationBanner(route, busState, now) {
+function createRouteIcon(routeId, size = 16) {
+  const ns = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(ns, 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('width', String(size));
+  svg.setAttribute('height', String(size));
+  svg.setAttribute('fill', 'none');
+  svg.setAttribute('stroke', 'currentColor');
+  svg.setAttribute('stroke-width', '2');
+  svg.setAttribute('stroke-linecap', 'round');
+  svg.setAttribute('stroke-linejoin', 'round');
+  svg.setAttribute('aria-hidden', 'true');
+
+  if (routeId === 'diamond-hill') {
+    const diamond = document.createElementNS(ns, 'polygon');
+    diamond.setAttribute('points', '12 3 21 10 12 21 3 10 12 3');
+    const line = document.createElementNS(ns, 'line');
+    line.setAttribute('x1', '3');
+    line.setAttribute('y1', '10');
+    line.setAttribute('x2', '21');
+    line.setAttribute('y2', '10');
+    svg.append(diamond, line);
+  } else {
+    const cap = document.createElementNS(ns, 'path');
+    cap.setAttribute('d', 'M2 10l10-5 10 5-10 5-10-5z');
+    const base = document.createElementNS(ns, 'path');
+    base.setAttribute('d', 'M6 12v5c0 1.5 2.7 3 6 3s6-1.5 6-3v-5');
+    svg.append(cap, base);
+  }
+  return svg;
+}
+
+function syncLocateButton(btn, isLoading, isActive, t, { iconSize = 13, showLabel = true } = {}) {
+  if (!btn) return;
+  btn.classList.toggle('is-active', isActive);
+  btn.classList.toggle('is-loading', isLoading);
+  btn.disabled = isLoading;
+  btn.setAttribute('aria-label', isLoading ? t.locatingBtn : t.locateBtn);
+  btn.setAttribute('aria-pressed', String(isActive));
+  btn.replaceChildren(createPinIcon(iconSize));
+  if (showLabel) {
+    const label = document.createElement('span');
+    label.textContent = isLoading ? t.locatingBtn : t.locateBtn;
+    btn.append(label);
+  }
+}
+
+function buildHeroLocationStrip(route, busState, now) {
   const t = I18N[state.lang];
   const loc = state.location;
 
   if (loc.status === 'idle') {
-    dom.locationBanner.hidden = true;
-    dom.locationBanner.replaceChildren();
-    return;
+    return null;
   }
 
-  dom.locationBanner.hidden = false;
-  dom.locationBanner.replaceChildren();
-  dom.locationBanner.classList.toggle('is-error', loc.status === 'error');
-  dom.locationBanner.classList.toggle('is-loading', loc.status === 'loading');
+  const strip = document.createElement('div');
+  strip.className = 'hero-location-strip';
+  strip.setAttribute('aria-live', 'polite');
 
   if (loc.status === 'loading') {
+    strip.classList.add('is-loading');
     const row = document.createElement('div');
-    row.className = 'location-status-row';
-    row.append(createPinIcon(15));
+    row.className = 'hero-loc-status';
+    row.append(createPinIcon(14));
     const text = document.createElement('span');
     text.textContent = t.locatingBtn;
     row.append(text);
-    dom.locationBanner.append(row);
-    return;
+    strip.append(row);
+    return strip;
   }
 
   if (loc.status === 'error') {
+    strip.classList.add('is-error');
     const row = document.createElement('div');
-    row.className = 'location-error-row';
+    row.className = 'hero-loc-error-row';
     const msg = document.createElement('span');
-    msg.className = 'location-error-text';
+    msg.className = 'hero-loc-error-text';
     msg.textContent = t[loc.errorKey] || t.geoUnavailable;
 
     const actions = document.createElement('div');
-    actions.className = 'location-actions';
+    actions.className = 'hero-loc-actions';
 
     const retryBtn = document.createElement('button');
     retryBtn.type = 'button';
-    retryBtn.className = 'loc-action-btn is-primary';
+    retryBtn.className = 'hero-loc-btn is-primary';
     retryBtn.textContent = t.retryLocation;
     retryBtn.addEventListener('click', () => requestUserLocation({ autoSwitch: true }));
 
     const dismissBtn = document.createElement('button');
     dismissBtn.type = 'button';
-    dismissBtn.className = 'loc-action-btn is-dismiss';
+    dismissBtn.className = 'hero-loc-btn is-dismiss';
     dismissBtn.setAttribute('aria-label', t.dismissLocation);
     dismissBtn.textContent = '×';
     dismissBtn.addEventListener('click', () => {
@@ -490,65 +618,26 @@ function renderLocationBanner(route, busState, now) {
 
     actions.append(retryBtn, dismissBtn);
     row.append(msg, actions);
-    dom.locationBanner.append(row);
-    return;
+    strip.append(row);
+    return strip;
   }
 
   // status === 'ready'
   const activeStopId = busState.direction.stopId;
   const stopInfo = (loc.byStopId && loc.byStopId[activeStopId]) || loc.closest;
-  if (!stopInfo) {
-    dom.locationBanner.hidden = true;
-    return;
-  }
+  if (!stopInfo) return null;
 
   const isClosest = loc.closest && stopInfo.stop.id === loc.closest.stop.id;
   const topRow = document.createElement('div');
-  topRow.className = 'location-top-row';
+  topRow.className = 'hero-loc-top';
 
-  const infoGroup = document.createElement('div');
-  infoGroup.className = 'location-stop-info';
+  const info = document.createElement('div');
+  info.className = 'hero-loc-info';
 
-  const tag = document.createElement('span');
-  tag.className = `location-tag${isClosest ? ' is-closest' : ''}`;
-  tag.append(createPinIcon(12));
-  const tagText = document.createElement('span');
-  tagText.textContent = isClosest ? t.closestStopTag : t.selectedStopTag;
-  tag.append(tagText);
-
-  const stopTitle = document.createElement('div');
-  stopTitle.className = 'location-stop-title';
-  stopTitle.textContent = `${stopInfo.stop.name[state.lang]} · ${formatDistance(
-    stopInfo.walkMeters
-  )}`;
-
-  const walkMeta = document.createElement('span');
-  walkMeta.className = 'location-walk-meta';
-  walkMeta.textContent = stopInfo.isAtStop
-    ? t.atStopBadge
-    : formatTemplate(t.walkTimeText, { min: stopInfo.walkMinutes });
-
-  infoGroup.append(tag, stopTitle, walkMeta);
-
-  const dismissBtn = document.createElement('button');
-  dismissBtn.type = 'button';
-  dismissBtn.className = 'loc-action-btn is-dismiss';
-  dismissBtn.setAttribute('aria-label', t.dismissLocation);
-  dismissBtn.textContent = '×';
-  dismissBtn.addEventListener('click', () => {
-    state.location = { status: 'idle', coords: null, closest: null, byStopId: null, errorKey: null };
-    renderAll();
-  });
-
-  topRow.append(infoGroup, dismissBtn);
-  dom.locationBanner.append(topRow);
-
-  // Live pacing pill relative to next bus departure
   const catchability = computeCatchability(busState, stopInfo.walkMinutes, stopInfo.isAtStop, now);
   if (catchability.status !== 'no-bus') {
-    const pacing = document.createElement('div');
-    pacing.className = 'pacing-pill';
-
+    const pacing = document.createElement('span');
+    pacing.className = 'hero-pacing-pill';
     if (catchability.status === 'at-stop') {
       pacing.classList.add('is-at-stop');
       pacing.textContent = t.atStopBadge;
@@ -569,18 +658,44 @@ function renderLocationBanner(route, busState, now) {
           })
         : formatTemplate(t.tightNoNextText, { time: busState.nextTime });
     }
-
-    dom.locationBanner.append(pacing);
+    info.append(pacing);
   }
 
-  // Action row (Switch to closest if viewing another stop, Maps walking link, Refresh)
+  const meta = document.createElement('span');
+  meta.className = 'hero-loc-meta';
+  const walkLabel = stopInfo.isAtStop
+    ? t.atStopBadge
+    : formatTemplate(t.walkTimeText, { min: stopInfo.walkMinutes });
+  const stopTag = isClosest ? t.closestStopTag : t.selectedStopTag;
+  meta.append(createPinIcon(12));
+  const metaText = document.createElement('span');
+  metaText.textContent =
+    catchability.status === 'at-stop'
+      ? `${stopTag}: ${stopInfo.stop.name[state.lang]} · ${formatDistance(stopInfo.walkMeters)}`
+      : `${stopInfo.stop.name[state.lang]} · ${formatDistance(stopInfo.walkMeters)} · ${walkLabel}`;
+  meta.append(metaText);
+  info.append(meta);
+
+  const dismissBtn = document.createElement('button');
+  dismissBtn.type = 'button';
+  dismissBtn.className = 'hero-loc-btn is-dismiss';
+  dismissBtn.setAttribute('aria-label', t.dismissLocation);
+  dismissBtn.textContent = '×';
+  dismissBtn.addEventListener('click', () => {
+    state.location = { status: 'idle', coords: null, closest: null, byStopId: null, errorKey: null };
+    renderAll();
+  });
+
+  topRow.append(info, dismissBtn);
+  strip.append(topRow);
+
   const actionsRow = document.createElement('div');
-  actionsRow.className = 'location-actions';
+  actionsRow.className = 'hero-loc-actions';
 
   if (!isClosest && loc.closest) {
     const switchBtn = document.createElement('button');
     switchBtn.type = 'button';
-    switchBtn.className = 'loc-action-btn is-primary';
+    switchBtn.className = 'hero-loc-btn is-primary';
     switchBtn.textContent = formatTemplate(t.switchToClosest, {
       stop: loc.closest.stop.name[state.lang],
     });
@@ -592,7 +707,7 @@ function renderLocationBanner(route, busState, now) {
   }
 
   const mapsLink = document.createElement('a');
-  mapsLink.className = 'loc-action-btn';
+  mapsLink.className = 'hero-loc-btn';
   mapsLink.href = `https://www.google.com/maps/dir/?api=1&destination=${stopInfo.stop.lat},${stopInfo.stop.lng}&travelmode=walking`;
   mapsLink.target = '_blank';
   mapsLink.rel = 'noopener noreferrer';
@@ -600,12 +715,14 @@ function renderLocationBanner(route, busState, now) {
 
   const refreshBtn = document.createElement('button');
   refreshBtn.type = 'button';
-  refreshBtn.className = 'loc-action-btn';
+  refreshBtn.className = 'hero-loc-btn';
   refreshBtn.textContent = t.refreshLocation;
   refreshBtn.addEventListener('click', () => requestUserLocation({ autoSwitch: true }));
 
   actionsRow.append(mapsLink, refreshBtn);
-  dom.locationBanner.append(actionsRow);
+  strip.append(actionsRow);
+
+  return strip;
 }
 
 function renderHeader(now) {
@@ -618,143 +735,270 @@ function renderHeader(now) {
   dom.liveClock.textContent = formatClock(now);
   dom.liveDay.textContent = t.weekdaysShort[now.getDay()];
 
-  if (dom.locateBtn) {
-    const isLoading = state.location.status === 'loading';
-    const isActive = state.location.status === 'ready';
-    dom.locateBtn.classList.toggle('is-active', isActive);
-    dom.locateBtn.classList.toggle('is-loading', isLoading);
-    dom.locateBtn.disabled = isLoading;
-    dom.locateBtn.replaceChildren(createPinIcon(13));
-    const label = document.createElement('span');
-    label.textContent = isLoading ? t.locatingBtn : t.locateBtn;
-    dom.locateBtn.append(label);
+  const isLoading = state.location.status === 'loading';
+  const isActive = state.location.status === 'ready';
+  syncLocateButton(dom.locateBtn, isLoading, isActive, t, { iconSize: 13, showLabel: true });
+  syncLocateButton(dom.dockLocateBtn, isLoading, isActive, t, { iconSize: 17, showLabel: false });
+
+  if (dom.themeBtn) {
+    const modeLabel = getThemeModeLabel(state.themeMode, t);
+    const aria = formatTemplate(t.themeSwitchLabel, { mode: modeLabel });
+    dom.themeBtn.setAttribute('aria-label', aria);
+    dom.themeBtn.setAttribute('title', aria);
+    dom.themeBtn.replaceChildren(createThemeIcon(state.themeMode, 15));
   }
+}
+
+function selectRoute(routeId) {
+  state.routeId = routeId;
+  try {
+    localStorage.setItem(STORAGE_KEYS.routeId, routeId);
+  } catch {
+    // ignore
+  }
+  renderAll();
 }
 
 function renderDestinationTabs() {
-  dom.destTabs.replaceChildren();
-  for (const route of ROUTES) {
-    const isSelected = route.id === state.routeId;
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.className = 'dest-tab';
-    btn.setAttribute('role', 'tab');
-    btn.setAttribute('aria-selected', String(isSelected));
-    btn.dataset.routeId = route.id;
+  if (dom.destTabs) {
+    dom.destTabs.replaceChildren();
+    for (const route of ROUTES) {
+      const isSelected = route.id === state.routeId;
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'dest-tab';
+      btn.setAttribute('role', 'tab');
+      btn.setAttribute('aria-selected', String(isSelected));
+      btn.dataset.routeId = route.id;
 
-    const title = document.createElement('span');
-    title.className = 'dest-tab-title';
-    title.textContent = route.tabName[state.lang];
+      const dot = document.createElement('span');
+      dot.className = `dest-tab-dot dest-dot-${route.id}`;
+      dot.setAttribute('aria-hidden', 'true');
 
-    const sub = document.createElement('span');
-    sub.className = 'dest-tab-sub';
-    const otherLang = state.lang === 'en' ? 'zh' : 'en';
-    sub.textContent = route.tabName[otherLang];
+      const title = document.createElement('span');
+      title.className = 'dest-tab-title';
+      title.textContent = route.tabName[state.lang];
 
-    btn.append(title, sub);
-    btn.addEventListener('click', () => {
-      state.routeId = route.id;
-      try {
-        localStorage.setItem(STORAGE_KEYS.routeId, route.id);
-      } catch {
-        // ignore
-      }
-      renderAll();
-    });
+      btn.append(dot, title);
+      btn.addEventListener('click', () => selectRoute(route.id));
+      dom.destTabs.append(btn);
+    }
+  }
 
-    dom.destTabs.append(btn);
+  if (dom.dockTabs) {
+    dom.dockTabs.replaceChildren();
+    for (const route of ROUTES) {
+      const isSelected = route.id === state.routeId;
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `dock-tab${isSelected ? ' is-active' : ''}`;
+      btn.setAttribute('role', 'tab');
+      btn.setAttribute('aria-selected', String(isSelected));
+      btn.setAttribute('aria-label', route.tabName[state.lang]);
+      btn.dataset.routeId = route.id;
+
+      const label = document.createElement('span');
+      label.className = 'dock-tab-label';
+      label.textContent = (route.shortTabName || route.tabName)[state.lang];
+
+      btn.append(createRouteIcon(route.id, 17), label);
+      btn.addEventListener('click', () => selectRoute(route.id));
+      dom.dockTabs.append(btn);
+    }
   }
 }
 
-function renderDayBar(route, now) {
+function renderManualDayBanner(route, now) {
+  if (!dom.manualDayBanner) return;
+  const isManual = state.manualDayType !== null;
+  if (!isManual) {
+    dom.manualDayBanner.hidden = true;
+    dom.manualDayBanner.replaceChildren();
+    return;
+  }
+
   const t = I18N[state.lang];
   const activeDayType = getEffectiveDayType(now);
-  const isManual = state.manualDayType !== null;
+  const dayLabelKey = getDayLabelKeyForRoute(route, activeDayType);
 
-  dom.dayPills.replaceChildren();
-  for (const option of getDayOptionsForRoute(route)) {
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.className = `day-pill${option.matches.includes(activeDayType) ? ' is-active' : ''}`;
-    btn.textContent = t.dayTypes[option.labelKey];
-    btn.addEventListener('click', () => {
-      const todayType = getDayTypeForDate(new Date());
-      state.manualDayType = option.matches.includes(todayType) ? null : option.value;
-      renderAll();
-    });
-    dom.dayPills.append(btn);
-  }
+  dom.manualDayBanner.hidden = false;
+  dom.manualDayBanner.replaceChildren();
 
-  dom.dayStatusPill.textContent = isManual ? t.manualTag : t.autoTag;
-  dom.dayStatusPill.classList.toggle('is-manual', isManual);
-  dom.resetDayBtn.textContent = t.resetToday;
-  dom.resetDayBtn.hidden = !isManual;
+  const text = document.createElement('span');
+  text.className = 'manual-day-text';
+  text.textContent = formatTemplate(t.viewingManualDay, {
+    day: t.dayTypes[dayLabelKey],
+  });
+
+  const resetBtn = document.createElement('button');
+  resetBtn.type = 'button';
+  resetBtn.className = 'reset-btn';
+  resetBtn.textContent = t.resetToday;
+  resetBtn.addEventListener('click', () => {
+    state.manualDayType = null;
+    renderAll();
+  });
+
+  dom.manualDayBanner.append(text, resetBtn);
 }
 
-function renderDirectionCards(route, activeDirectionId, activeDayType, now) {
+function buildHeroDirBar(route, activeDirectionId, activeDayType, now) {
   const t = I18N[state.lang];
-  dom.directionsHeading.textContent = t.directionsHeading;
-  dom.directionGrid.replaceChildren();
+  const wrap = document.createElement('div');
+  wrap.className = 'hero-dir-section';
+
+  const bar = document.createElement('div');
+  bar.className = 'hero-dir-bar';
+  bar.style.gridTemplateColumns = `repeat(${route.directions.length}, minmax(0, 1fr))`;
+  bar.setAttribute('role', 'group');
+  bar.setAttribute('aria-label', t.directionsHeading);
 
   for (const dir of route.directions) {
     const dirState = computeBusState(route, dir.id, activeDayType, now);
     const isActive = dir.id === activeDirectionId;
 
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.className = `dir-card${isActive ? ' is-active' : ''}`;
-
-    const head = document.createElement('div');
-    head.className = 'dir-card-head';
+    const pill = document.createElement('button');
+    pill.type = 'button';
+    pill.className = `hero-dir-pill${isActive ? ' is-active' : ''}`;
+    pill.setAttribute('aria-pressed', String(isActive));
 
     const name = document.createElement('span');
-    name.className = 'dir-card-name';
-    name.textContent = dir.label[state.lang];
+    name.className = 'hero-dir-name';
+    name.textContent = dir.shortLabel[state.lang];
 
-    const nextBadge = document.createElement('span');
-    nextBadge.className = 'dir-card-next';
+    const next = document.createElement('span');
+    next.className = 'hero-dir-time';
     if (dirState.status === 'upcoming') {
-      nextBadge.textContent = dirState.nextTime;
+      next.textContent = dirState.nextTime;
     } else if (dirState.status === 'ended') {
-      nextBadge.textContent = t.endedLabel;
+      next.textContent = t.endedLabel;
     } else {
-      nextBadge.textContent = t.noServiceLabel;
+      next.textContent = t.noServiceLabel;
     }
 
-    head.append(name, nextBadge);
-
-    const sub = document.createElement('span');
-    sub.className = 'dir-card-sub';
-    sub.textContent = dir.subtitle[state.lang];
-
-    btn.append(head, sub);
-    btn.addEventListener('click', () => {
+    pill.append(name, next);
+    pill.addEventListener('click', () => {
       state.directionByRoute[route.id] = dir.id;
       try {
-        localStorage.setItem(
-          STORAGE_KEYS.directions,
-          JSON.stringify(state.directionByRoute)
-        );
+        localStorage.setItem(STORAGE_KEYS.directions, JSON.stringify(state.directionByRoute));
       } catch {
         // ignore
       }
       renderAll();
     });
 
-    dom.directionGrid.append(btn);
+    bar.append(pill);
   }
+
+  const activeDir = route.directions.find((d) => d.id === activeDirectionId) || route.directions[0];
+  const meta = document.createElement('div');
+  meta.className = 'hero-dir-meta';
+
+  const routeLabel = document.createElement('span');
+  routeLabel.className = 'hero-dir-route';
+  routeLabel.textContent = activeDir.label[state.lang];
+
+  const subLabel = document.createElement('span');
+  subLabel.className = 'hero-dir-sub';
+  subLabel.textContent = activeDir.subtitle[state.lang];
+
+  meta.append(routeLabel, subLabel);
+  wrap.append(bar, meta);
+  return wrap;
 }
 
-function renderHeroCard(route, busState, activeDirectionId) {
+function buildHeroTimeline(route, busState) {
+  const t = I18N[state.lang];
+  const direction = busState.direction;
+  const arrivals = direction.estArrivals || [];
+
+  const nodes = [
+    {
+      name: direction.boarding[state.lang],
+      time: busState.nextTime,
+      isOrigin: true,
+    },
+  ];
+
+  let connectorTag = '';
+  if (arrivals.length > 0) {
+    for (const stop of arrivals) {
+      nodes.push({
+        name: state.lang === 'zh' ? stop.stopZh : stop.stopEn,
+        time: `~${addMinutesToTime(busState.nextTime, stop.offsetMin)}`,
+        isOrigin: false,
+      });
+    }
+  } else {
+    const destStopId =
+      direction.stopId === 'diamond-hill' ? 'monte-vista' : 'diamond-hill';
+    const destStop = STOPS[destStopId];
+    if (destStop) {
+      nodes.push({
+        name: destStop.name[state.lang],
+        time: '',
+        isOrigin: false,
+      });
+      connectorTag = t.directLabel;
+    }
+  }
+
+  if (nodes.length < 2) return null;
+
+  const timeline = document.createElement('div');
+  timeline.className = 'hero-timeline';
+
+  nodes.forEach((node, index) => {
+    const stopEl = document.createElement('div');
+    stopEl.className = `timeline-node${node.isOrigin ? ' is-origin' : ''}${
+      index === nodes.length - 1 ? ' is-dest' : ''
+    }`;
+
+    const dot = document.createElement('span');
+    dot.className = 'timeline-dot';
+    dot.setAttribute('aria-hidden', 'true');
+
+    const nameEl = document.createElement('span');
+    nameEl.className = 'timeline-name';
+    nameEl.textContent = node.name;
+
+    stopEl.append(dot, nameEl);
+
+    if (node.time) {
+      const timeEl = document.createElement('span');
+      timeEl.className = 'timeline-time';
+      timeEl.textContent = node.time;
+      stopEl.append(timeEl);
+    }
+
+    timeline.append(stopEl);
+
+    if (index < nodes.length - 1) {
+      const conn = document.createElement('div');
+      conn.className = 'timeline-connector';
+      if (connectorTag) {
+        const tag = document.createElement('span');
+        tag.className = 'timeline-tag';
+        tag.textContent = connectorTag;
+        conn.append(tag);
+      }
+      timeline.append(conn);
+    }
+  });
+
+  return timeline;
+}
+
+function renderHeroCard(route, busState, activeDirectionId, activeDayType, now) {
   const t = I18N[state.lang];
   dom.heroCard.classList.toggle('is-urgent', busState.status === 'upcoming' && busState.isUrgent);
-  const direction = route.directions.find(dir => dir.id === activeDirectionId);
-  const heading = document.createElement('div');
-  heading.className = 'hero-direction';
-  heading.textContent = direction.label[state.lang];
-  dom.heroCard.replaceChildren(heading);
+  dom.heroCard.replaceChildren(buildHeroDirBar(route, activeDirectionId, activeDayType, now));
+
+  const locStrip = buildHeroLocationStrip(route, busState, now);
 
   if (busState.status === 'no-service-day') {
+    if (locStrip) dom.heroCard.append(locStrip);
+
     const wrap = document.createElement('div');
     wrap.className = 'hero-empty';
 
@@ -793,6 +1037,8 @@ function renderHeroCard(route, busState, activeDirectionId) {
   }
 
   if (busState.status === 'ended') {
+    if (locStrip) dom.heroCard.append(locStrip);
+
     const wrap = document.createElement('div');
     wrap.className = 'hero-empty';
 
@@ -820,13 +1066,21 @@ function renderHeroCard(route, busState, activeDirectionId) {
     return;
   }
 
-  // Upcoming bus state
+  // Upcoming bus state — Countdown-First hierarchy
   const top = document.createElement('div');
   top.className = 'hero-top';
 
   const kicker = document.createElement('div');
   kicker.className = 'hero-kicker';
-  kicker.textContent = t.nextBus;
+
+  const liveDot = document.createElement('span');
+  liveDot.className = 'live-dot';
+  liveDot.setAttribute('aria-hidden', 'true');
+  kicker.append(liveDot);
+
+  const kickerText = document.createElement('span');
+  kickerText.textContent = t.nextBus;
+  kicker.append(kickerText);
 
   if (busState.isUrgent) {
     const urgent = document.createElement('span');
@@ -846,7 +1100,7 @@ function renderHeroCard(route, busState, activeDirectionId) {
     topActions.append(justLeft);
   }
 
-  const todayKey = getLocalDateKey(new Date());
+  const todayKey = getLocalDateKey(now);
   const isNextReminded = Boolean(
     getReminderForSlot(todayKey, route.id, busState.direction.id, busState.nextTime)
   );
@@ -868,23 +1122,32 @@ function renderHeroCard(route, busState, activeDirectionId) {
   const main = document.createElement('div');
   main.className = 'hero-main';
 
-  const timeEl = document.createElement('div');
-  timeEl.className = 'hero-time';
-  timeEl.textContent = busState.nextTime;
-
-  const countdownWrap = document.createElement('div');
-  countdownWrap.className = 'hero-countdown-wrap';
+  const countdownBlock = document.createElement('div');
+  countdownBlock.className = 'hero-countdown-block';
 
   const countdownLabel = document.createElement('span');
   countdownLabel.className = 'hero-countdown-label';
   countdownLabel.textContent = t.inCountdown;
 
-  const countdownEl = document.createElement('span');
+  const countdownEl = document.createElement('div');
   countdownEl.className = 'hero-countdown';
   countdownEl.textContent = formatCountdown(busState.secondsUntil, state.lang);
 
-  countdownWrap.append(countdownLabel, countdownEl);
-  main.append(timeEl, countdownWrap);
+  countdownBlock.append(countdownLabel, countdownEl);
+
+  const departBlock = document.createElement('div');
+  departBlock.className = 'hero-depart-block';
+
+  const departLabel = document.createElement('span');
+  departLabel.className = 'hero-depart-label';
+  departLabel.textContent = t.departsAt;
+
+  const timeEl = document.createElement('div');
+  timeEl.className = 'hero-time';
+  timeEl.textContent = busState.nextTime;
+
+  departBlock.append(departLabel, timeEl);
+  main.append(countdownBlock, departBlock);
 
   const track = document.createElement('div');
   track.className = 'progress-track';
@@ -893,30 +1156,18 @@ function renderHeroCard(route, busState, activeDirectionId) {
   fill.style.width = `${Math.round(busState.progressRatio * 100)}%`;
   track.append(fill);
 
+  dom.heroCard.append(top, main, track);
+
+  if (locStrip) {
+    dom.heroCard.append(locStrip);
+  }
+
   const details = document.createElement('div');
   details.className = 'hero-details';
 
-  const arrivals = busState.direction.estArrivals || [];
-  if (arrivals.length > 0) {
-    const estRow = document.createElement('div');
-    estRow.className = 'est-row';
-
-    const estLabel = document.createElement('span');
-    estLabel.className = 'est-label';
-    estLabel.textContent = t.estArrival;
-    estRow.append(estLabel);
-
-    for (const stop of arrivals) {
-      const chip = document.createElement('span');
-      chip.className = 'est-chip';
-      const stopName = state.lang === 'zh' ? stop.stopZh : stop.stopEn;
-      chip.textContent = `${stopName} ~${addMinutesToTime(
-        busState.nextTime,
-        stop.offsetMin
-      )}`;
-      estRow.append(chip);
-    }
-    details.append(estRow);
+  const timeline = buildHeroTimeline(route, busState);
+  if (timeline) {
+    details.append(timeline);
   }
 
   const followingRow = document.createElement('div');
@@ -929,9 +1180,22 @@ function renderHeroCard(route, busState, activeDirectionId) {
 
   if (busState.upcomingTimes.length > 0) {
     for (const time of busState.upcomingTimes) {
-      const chip = document.createElement('span');
-      chip.className = 'following-chip';
-      chip.textContent = time;
+      const isReminded = Boolean(
+        getReminderForSlot(todayKey, route.id, busState.direction.id, time)
+      );
+      const chip = document.createElement('button');
+      chip.type = 'button';
+      chip.className = `following-chip${isReminded ? ' is-reminded' : ''}`;
+      chip.setAttribute('aria-pressed', String(isReminded));
+      const label = document.createElement('span');
+      label.textContent = time;
+      chip.append(label);
+      if (isReminded) {
+        chip.append(createBellIcon(true, 11));
+      }
+      chip.addEventListener('click', () => {
+        toggleReminder(route, busState.direction, time);
+      });
       followingRow.append(chip);
     }
   } else {
@@ -942,10 +1206,10 @@ function renderHeroCard(route, busState, activeDirectionId) {
   }
 
   details.append(followingRow);
-  dom.heroCard.append(top, main, track, details);
+  dom.heroCard.append(details);
 }
 
-function renderTimetable(route, busState, activeDayType) {
+function renderTimetable(route, busState, activeDayType, now) {
   const t = I18N[state.lang];
   dom.timetableCard.replaceChildren();
 
@@ -954,8 +1218,7 @@ function renderTimetable(route, busState, activeDayType) {
 
   const title = document.createElement('h3');
   title.className = 'timetable-title';
-  const dayLabelKey = getDayLabelKeyForRoute(route, activeDayType);
-  title.textContent = `${t.fullTimetable} · ${t.dayTypes[dayLabelKey]}`;
+  title.textContent = t.fullTimetable;
 
   const count = document.createElement('span');
   count.className = 'timetable-count';
@@ -963,6 +1226,51 @@ function renderTimetable(route, busState, activeDayType) {
 
   header.append(title, count);
   dom.timetableCard.append(header);
+
+  // Integrated Day-Type Selector inside Timetable Card
+  const dayBar = document.createElement('div');
+  dayBar.className = 'timetable-day-bar';
+
+  const dayPills = document.createElement('div');
+  dayPills.className = 'day-pills';
+  dayPills.setAttribute('role', 'group');
+  dayPills.setAttribute('aria-label', t.fullTimetable);
+
+  for (const option of getDayOptionsForRoute(route)) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = `day-pill${option.matches.includes(activeDayType) ? ' is-active' : ''}`;
+    btn.textContent = t.dayTypes[option.labelKey];
+    btn.addEventListener('click', () => {
+      const todayType = getDayTypeForDate(new Date());
+      state.manualDayType = option.matches.includes(todayType) ? null : option.value;
+      renderAll();
+    });
+    dayPills.append(btn);
+  }
+
+  const dayMeta = document.createElement('div');
+  dayMeta.className = 'day-meta';
+  const isManual = state.manualDayType !== null;
+  const statusTag = document.createElement('span');
+  statusTag.className = `status-tag${isManual ? ' is-manual' : ''}`;
+  statusTag.textContent = isManual ? t.manualTag : t.autoTag;
+  dayMeta.append(statusTag);
+
+  if (isManual) {
+    const resetBtn = document.createElement('button');
+    resetBtn.type = 'button';
+    resetBtn.className = 'reset-btn';
+    resetBtn.textContent = t.resetToday;
+    resetBtn.addEventListener('click', () => {
+      state.manualDayType = null;
+      renderAll();
+    });
+    dayMeta.append(resetBtn);
+  }
+
+  dayBar.append(dayPills, dayMeta);
+  dom.timetableCard.append(dayBar);
 
   if (busState.times.length === 0) {
     const empty = document.createElement('p');
@@ -972,9 +1280,11 @@ function renderTimetable(route, busState, activeDayType) {
     return;
   }
 
-  const todayKey = getLocalDateKey(new Date());
+  const todayKey = getLocalDateKey(now);
+  const pastCount = busState.status === 'upcoming' ? Math.max(0, busState.nextIndex) : 0;
+  const shouldHidePast = state.hidePast && busState.status === 'upcoming' && pastCount > 0;
 
-  // Reminder toolbar (fixed 5 min before departure)
+  // Reminder & Filter toolbar
   const toolbar = document.createElement('div');
   toolbar.className = 'reminder-toolbar';
 
@@ -984,8 +1294,23 @@ function renderTimetable(route, busState, activeDayType) {
   const hintText = document.createElement('span');
   hintText.textContent = t.reminderHint;
   hint.append(hintText);
-
   toolbar.append(hint);
+
+  if (pastCount > 0) {
+    const toggleBtn = document.createElement('button');
+    toggleBtn.type = 'button';
+    toggleBtn.className = `past-toggle-btn${shouldHidePast ? ' is-active' : ''}`;
+    toggleBtn.setAttribute('aria-pressed', String(shouldHidePast));
+    toggleBtn.textContent = shouldHidePast
+      ? formatTemplate(t.showPastBtn, { count: pastCount })
+      : t.hidePastBtn;
+    toggleBtn.addEventListener('click', () => {
+      state.hidePast = !state.hidePast;
+      renderAll();
+    });
+    toolbar.append(toggleBtn);
+  }
+
   dom.timetableCard.append(toolbar);
 
   // Permission notice when blocked or unsupported
@@ -1041,6 +1366,7 @@ function renderTimetable(route, busState, activeDayType) {
   const amItems = [];
   const pmItems = [];
   busState.times.forEach((time, idx) => {
+    if (shouldHidePast && idx < busState.nextIndex) return;
     const hour = Number(time.slice(0, 2));
     if (hour < 12) {
       amItems.push({ time, idx });
@@ -1168,11 +1494,9 @@ function renderAll() {
 
   renderHeader(now);
   renderDestinationTabs();
-  renderDayBar(route, now);
-  renderDirectionCards(route, activeDirectionId, activeDayType, now);
-  renderLocationBanner(route, busState, now);
-  renderHeroCard(route, busState, activeDirectionId);
-  renderTimetable(route, busState, activeDayType);
+  renderManualDayBanner(route, now);
+  renderHeroCard(route, busState, activeDirectionId, activeDayType, now);
+  renderTimetable(route, busState, activeDayType, now);
   renderNotices();
 }
 
@@ -1183,6 +1507,31 @@ if (dom.locateBtn) {
   });
 }
 
+if (dom.dockLocateBtn) {
+  dom.dockLocateBtn.addEventListener('click', () => {
+    requestUserLocation({ autoSwitch: true, silent: false });
+  });
+}
+
+if (dom.themeBtn) {
+  dom.themeBtn.addEventListener('click', () => {
+    const order = ['auto', 'light', 'dark'];
+    const nextIdx = (order.indexOf(state.themeMode) + 1) % order.length;
+    state.themeMode = order[nextIdx];
+    try {
+      localStorage.setItem(STORAGE_KEYS.theme, state.themeMode);
+    } catch {
+      // ignore storage errors
+    }
+    applyThemeMode();
+    const t = I18N[state.lang];
+    showToast(formatTemplate(t.themeToast, { mode: getThemeModeLabel(state.themeMode, t) }), {
+      durationMs: 2200,
+    });
+    renderAll();
+  });
+}
+
 dom.langBtn.addEventListener('click', () => {
   state.lang = state.lang === 'en' ? 'zh' : 'en';
   try {
@@ -1190,11 +1539,6 @@ dom.langBtn.addEventListener('click', () => {
   } catch {
     // ignore
   }
-  renderAll();
-});
-
-dom.resetDayBtn.addEventListener('click', () => {
-  state.manualDayType = null;
   renderAll();
 });
 
@@ -1265,5 +1609,6 @@ if (navigator.permissions && typeof navigator.permissions.query === 'function') 
 }
 
 // Initial render + 1-second live tick
+applyThemeMode();
 renderAll();
 window.setInterval(renderAll, 1000);

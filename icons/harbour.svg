@@ -1,16 +1,30 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 68" preserveAspectRatio="none">
   <defs>
-    <pattern id="windows" width="7" height="8" patternUnits="userSpaceOnUse">
-      <rect width="3" height="4" fill="#a5e6e5" opacity=".45"/>
-    </pattern>
+    <mask id="bus-cutout">
+      <rect width="480" height="68" fill="#ffffff"/>
+      <path fill="#000000" d="M317 26h55v14h-55zM377 26h10l3 14h-13z"/>
+      <circle cx="328" cy="53" r="6" fill="#000000"/>
+      <circle cx="378" cy="53" r="6" fill="#000000"/>
+    </mask>
+    <mask id="skyline-cutout">
+      <rect width="480" height="68" fill="#ffffff"/>
+      <pattern id="win-cut" width="7" height="8" patternUnits="userSpaceOnUse">
+        <rect width="2.5" height="3.5" fill="#000000" opacity=".45"/>
+      </pattern>
+      <path fill="url(#win-cut)" d="M22 13H38V50H22ZM54 29H70V52H54ZM111 18H124V49H111ZM424 11H438V51H424ZM455 24H480V52H455Z"/>
+    </mask>
   </defs>
-  <path fill="#91d6df" opacity=".25" d="M0 38 60 9 87 21 114 14 209 51 283 27 307 32 380 9 407 20 451 2 480 17V68H0Z"/>
-  <path fill="#0a263c" d="M0 23H20V9H40V42H52V26H72V49H88V33H109V15H126V49H144V39H164V55H215V43H242V30H256V49H279V39H302V54H404V30H422V8H440V42H452V21H480V68H0Z"/>
-  <path fill="url(#windows)" d="M22 13H38V50H22ZM54 29H70V52H54ZM111 18H124V49H111ZM424 11H438V51H424ZM455 24H480V52H455Z"/>
-  <path stroke="#aad3da" d="M0 59H480"/>
-  <rect x="312" y="21" width="82" height="34" rx="6" fill="#e7faf7"/>
-  <path fill="#19364b" d="M317 26h55v14h-55zM377 26h10l3 14h-13z"/>
-  <path stroke="#e7faf7" stroke-width="2" d="M330 25v16m14-16v16m14-16v16"/>
-  <path stroke="#26ab99" stroke-width="5" d="M312 47h82"/>
-  <g fill="#112b3c" stroke="#c6e5ee" stroke-width="2"><circle cx="328" cy="53" r="6"/><circle cx="378" cy="53" r="6"/></g>
+  <!-- Distant Ma On Shan / Pat Sin Leng mountain ridge -->
+  <path fill="#ffffff" opacity=".38" d="M0 38 60 9 87 21 114 14 209 51 283 27 307 32 380 9 407 20 451 2 480 17V68H0Z"/>
+  <!-- Architectural skyline silhouette -->
+  <path fill="#ffffff" opacity=".78" mask="url(#skyline-cutout)" d="M0 23H20V9H40V42H52V26H72V49H88V33H109V15H126V49H144V39H164V55H215V43H242V30H256V49H279V39H302V54H404V30H422V8H440V42H452V21H480V68H0Z"/>
+  <!-- Horizon road rule -->
+  <path stroke="#ffffff" stroke-opacity=".55" stroke-width="1.2" d="M0 59H480"/>
+  <!-- Sleek shuttle silhouette -->
+  <g opacity=".95">
+    <rect x="312" y="21" width="82" height="33" rx="6" fill="#ffffff" mask="url(#bus-cutout)"/>
+    <path stroke="#ffffff" stroke-width="1.8" opacity=".65" d="M330 25v16m14-16v16m14-16v16"/>
+    <circle cx="328" cy="53" r="4.2" fill="#ffffff" opacity=".88"/>
+    <circle cx="378" cy="53" r="4.2" fill="#ffffff" opacity=".88"/>
+  </g>
 </svg>
