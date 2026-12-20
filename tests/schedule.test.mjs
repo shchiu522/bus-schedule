@@ -1,20 +1,26 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { ROUTES } from '../js/schedules.js';
+import { STOPS, ROUTES } from '../js/schedules.js';
 import {
   addMinutesToTime,
   buildReminderId,
+  calculateDistanceMeters,
   computeBusState,
+  computeCatchability,
   createReminder,
+  estimateWalkTime,
+  findClosestStop,
   findDueReminders,
   formatCountdown,
+  formatDistance,
   getDayLabelKeyForRoute,
   getDayOptionsForRoute,
   getDayTypeForDate,
   getLocalDateKey,
   parseTimeToSeconds,
   pruneReminders,
+  resolveRouteForStop,
 } from '../js/logic.js';
 
 const uniRoute = ROUTES.find((r) => r.id === 'university');
@@ -279,4 +285,136 @@ test('reminder helpers build ids, clamp lead times, trigger due alerts, and prun
   // Untriggered reminder more than 1 min past departure is pruned
   const at1717 = new Date(2026, 11, 20, 17, 17, 0).getTime();
   assert.equal(pruneReminders([rNormal], at1717).length, 0);
+});
+
+test('location helpers calculate distances, walk ETAs, closest stop, and route switching', () => {
+  // Distance to self is 0
+  assert.equal(
+    Math.round(
+      calculateDistanceMeters(
+        STOPS['monte-vista'].lat,
+        STOPS['monte-vista'].lng,
+        STOPS['monte-vista'].lat,
+        STOPS['monte-vista'].lng
+      )
+    ),
+    0
+  );
+
+  // Monte Vista to Sunshine City is ~1.2 km straight-line
+  const mvToSc = calculateDistanceMeters(
+    STOPS['monte-vista'].lat,
+    STOPS['monte-vista'].lng,
+    STOPS['sunshine-city'].lat,
+    STOPS['sunshine-city'].lng
+  );
+  assert.ok(mvToSc > 1000 && mvToSc < 1500, `Unexpected MV->SC distance: ${mvToSc}`);
+
+  // Monte Vista to Diamond Hill is ~10-11 km straight-line
+  const mvToDh = calculateDistanceMeters(
+    STOPS['monte-vista'].lat,
+    STOPS['monte-vista'].lng,
+    STOPS['diamond-hill'].lat,
+    STOPS['diamond-hill'].lng
+  );
+  assert.ok(mvToDh > 9500 && mvToDh < 12000, `Unexpected MV->DH distance: ${mvToDh}`);
+
+  // Walk-time estimate: <= 60 m is at stop; 400 m straight -> 500 m walk -> ceil(500/78)=7 min
+  assert.deepEqual(estimateWalkTime(45), {
+    straightMeters: 45,
+    walkMeters: 56,
+    walkMinutes: 0,
+    isAtStop: true,
+  });
+  assert.deepEqual(estimateWalkTime(400), {
+    straightMeters: 400,
+    walkMeters: 500,
+    walkMinutes: 7,
+    isAtStop: false,
+  });
+
+  // Format distance
+  assert.equal(formatDistance(240), '240 m');
+  assert.equal(formatDistance(1240), '1.2 km');
+
+  // Closest stop detection across all 4 stops
+  assert.equal(findClosestStop(22.4272, 114.2435, STOPS).closest.stop.id, 'monte-vista');
+  assert.equal(findClosestStop(22.4245, 114.2320, STOPS).closest.stop.id, 'sunshine-city');
+  assert.equal(findClosestStop(22.4133, 114.2101, STOPS).closest.stop.id, 'university-station');
+  assert.equal(findClosestStop(22.3402, 114.2015, STOPS).closest.stop.id, 'diamond-hill');
+
+  // Route resolution preserves active tab when at Monte Vista
+  assert.deepEqual(resolveRouteForStop('sunshine-city', 'diamond-hill'), {
+    routeId: 'university',
+    directionId: 'sc-to-mv',
+  });
+  assert.deepEqual(resolveRouteForStop('university-station', 'diamond-hill'), {
+    routeId: 'university',
+    directionId: 'uni-to-mv',
+  });
+  assert.deepEqual(resolveRouteForStop('diamond-hill', 'university'), {
+    routeId: 'diamond-hill',
+    directionId: 'dh-to-mv',
+  });
+  assert.deepEqual(resolveRouteForStop('monte-vista', 'diamond-hill'), {
+    routeId: 'diamond-hill',
+    directionId: 'mv-to-dh',
+  });
+  assert.deepEqual(resolveRouteForStop('monte-vista', 'university'), {
+    routeId: 'university',
+    directionId: 'mv-to-uni',
+  });
+});
+
+test('computeCatchability reports at-stop, plenty-time, leave-now, tight, and no-bus states', () => {
+  const now = new Date(2026, 11, 20, 18, 0, 0); // Sunday 18:00:00
+  const upcomingState = {
+    status: 'upcoming',
+    nextIndex: 0,
+    nextTime: '18:10',
+    secondsUntil: 600,
+    times: ['18:10', '18:25', '18:40'],
+  };
+
+  // At stop
+  assert.deepEqual(computeCatchability(upcomingState, 0, true, now), {
+    status: 'at-stop',
+    leaveInMinutes: 0,
+    nextCatchableTime: '18:10',
+  });
+
+  // Plenty of time (10 min until bus, 4 min walk -> 6 min slack)
+  assert.deepEqual(computeCatchability(upcomingState, 4, false, now), {
+    status: 'plenty-time',
+    leaveInMinutes: 6,
+    nextCatchableTime: '18:10',
+  });
+
+  // Leave now (10 min until bus, 8 min walk -> 2 min slack)
+  assert.deepEqual(computeCatchability(upcomingState, 8, false, now), {
+    status: 'leave-now',
+    leaveInMinutes: 0,
+    nextCatchableTime: '18:10',
+  });
+
+  // Tight with next catchable bus (10 min until bus, 15 min walk -> catches 18:25)
+  assert.deepEqual(computeCatchability(upcomingState, 15, false, now), {
+    status: 'tight',
+    leaveInMinutes: null,
+    nextCatchableTime: '18:25',
+  });
+
+  // Tight with no catchable bus left
+  assert.deepEqual(computeCatchability(upcomingState, 45, false, now), {
+    status: 'tight',
+    leaveInMinutes: null,
+    nextCatchableTime: null,
+  });
+
+  // Ended / no-bus state
+  assert.deepEqual(computeCatchability({ status: 'ended' }, 5, false, now), {
+    status: 'no-bus',
+    leaveInMinutes: null,
+    nextCatchableTime: null,
+  });
 });

@@ -354,3 +354,152 @@ export function findDueReminders(reminders, nowMs) {
     (r) => !r.triggered && nowMs >= r.notifyAtMs && nowMs <= r.departureAtMs + 120_000
   );
 }
+
+/**
+ * Calculate great-circle distance in meters between two WGS84 coordinates (Haversine formula).
+ * @param {number} lat1
+ * @param {number} lng1
+ * @param {number} lat2
+ * @param {number} lng2
+ * @returns {number}
+ */
+export function calculateDistanceMeters(lat1, lng1, lat2, lng2) {
+  const R = 6_371_000;
+  const toRad = (deg) => (deg * Math.PI) / 180;
+  const dLat = toRad(lat2 - lat1);
+  const dLng = toRad(lng2 - lng1);
+  const a =
+    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) * Math.sin(dLng / 2);
+  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  return R * c;
+}
+
+/**
+ * Estimate walking distance and time offline from straight-line distance.
+ * Uses a 1.25x urban road/footbridge factor at 78 m/min (~4.7 km/h).
+ * @param {number} straightMeters
+ */
+export function estimateWalkTime(straightMeters) {
+  const safeStraight = Math.max(0, straightMeters);
+  const isAtStop = safeStraight <= 60;
+  const walkMeters = Math.round(safeStraight * 1.25);
+  const walkMinutes = isAtStop ? 0 : Math.max(1, Math.ceil(walkMeters / 78));
+  return {
+    straightMeters: Math.round(safeStraight),
+    walkMeters,
+    walkMinutes,
+    isAtStop,
+  };
+}
+
+/**
+ * Format distance cleanly in meters or kilometers.
+ * @param {number} meters
+ * @returns {string}
+ */
+export function formatDistance(meters) {
+  const rounded = Math.round(Math.max(0, meters));
+  if (rounded < 1000) return `${rounded} m`;
+  return `${(rounded / 1000).toFixed(1)} km`;
+}
+
+/**
+ * Find the closest stop and compute offline walk estimates for every stop in `stopsObj`.
+ * @param {number} userLat
+ * @param {number} userLng
+ * @param {Record<string, { id: string, lat: number, lng: number }>} stopsObj
+ */
+export function findClosestStop(userLat, userLng, stopsObj) {
+  const byStopId = {};
+  let closest = null;
+
+  for (const stop of Object.values(stopsObj)) {
+    const dist = calculateDistanceMeters(userLat, userLng, stop.lat, stop.lng);
+    const entry = {
+      stop,
+      ...estimateWalkTime(dist),
+    };
+    byStopId[stop.id] = entry;
+    if (!closest || entry.straightMeters < closest.straightMeters) {
+      closest = entry;
+    }
+  }
+
+  return { closest, byStopId };
+}
+
+/**
+ * Map a stop ID to its corresponding route tab and boarding direction.
+ * Preserves the currently selected route when at Monte Vista (shared hub).
+ * @param {string} stopId
+ * @param {string} currentRouteId
+ * @returns {{ routeId: string, directionId: string }}
+ */
+export function resolveRouteForStop(stopId, currentRouteId) {
+  if (stopId === 'sunshine-city') {
+    return { routeId: 'university', directionId: 'sc-to-mv' };
+  }
+  if (stopId === 'university-station') {
+    return { routeId: 'university', directionId: 'uni-to-mv' };
+  }
+  if (stopId === 'diamond-hill') {
+    return { routeId: 'diamond-hill', directionId: 'dh-to-mv' };
+  }
+  if (currentRouteId === 'diamond-hill') {
+    return { routeId: 'diamond-hill', directionId: 'mv-to-dh' };
+  }
+  return { routeId: 'university', directionId: 'mv-to-uni' };
+}
+
+/**
+ * Evaluate whether the user can comfortably catch the next departure given walking time.
+ * @param {object} busState
+ * @param {number} walkMinutes
+ * @param {boolean} isAtStop
+ * @param {Date} nowDate
+ * @returns {{ status: 'no-bus' | 'at-stop' | 'plenty-time' | 'leave-now' | 'tight', leaveInMinutes: number | null, nextCatchableTime: string | null }}
+ */
+export function computeCatchability(busState, walkMinutes, isAtStop, nowDate) {
+  if (!busState || busState.status !== 'upcoming') {
+    return { status: 'no-bus', leaveInMinutes: null, nextCatchableTime: null };
+  }
+  if (isAtStop) {
+    return { status: 'at-stop', leaveInMinutes: 0, nextCatchableTime: busState.nextTime };
+  }
+
+  const walkSeconds = Math.max(0, walkMinutes) * 60;
+  const slackSeconds = busState.secondsUntil - walkSeconds;
+
+  if (slackSeconds >= 180) {
+    return {
+      status: 'plenty-time',
+      leaveInMinutes: Math.floor(slackSeconds / 60),
+      nextCatchableTime: busState.nextTime,
+    };
+  }
+  if (slackSeconds >= 0) {
+    return {
+      status: 'leave-now',
+      leaveInMinutes: 0,
+      nextCatchableTime: busState.nextTime,
+    };
+  }
+
+  const nowSeconds =
+    nowDate.getHours() * 3600 + nowDate.getMinutes() * 60 + nowDate.getSeconds();
+  let nextCatchableTime = null;
+  for (let i = busState.nextIndex + 1; i < busState.times.length; i += 1) {
+    const candidate = busState.times[i];
+    if (parseTimeToSeconds(candidate) - nowSeconds >= walkSeconds) {
+      nextCatchableTime = candidate;
+      break;
+    }
+  }
+
+  return {
+    status: 'tight',
+    leaveInMinutes: null,
+    nextCatchableTime,
+  };
+}

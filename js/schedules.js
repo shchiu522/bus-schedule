@@ -30,6 +30,37 @@ const UNI_WEEKEND_SC_TO_MV = [
   '20:30', '20:45', '21:00', '21:15', '21:30', '21:50', '22:10',
 ];
 
+export const STOPS = {
+  'monte-vista': {
+    id: 'monte-vista',
+    name: { en: 'Monte Vista', zh: '翠擁華庭' },
+    detail: { en: 'Estate Shuttle Stop', zh: '屋苑專巴站' },
+    lat: 22.42714,
+    lng: 114.24356,
+  },
+  'sunshine-city': {
+    id: 'sunshine-city',
+    name: { en: 'Sunshine City', zh: '新港城' },
+    detail: { en: 'On Luk St (MOSTown)', zh: '鞍祿街（新港城旁）' },
+    lat: 22.4244,
+    lng: 114.2321,
+  },
+  'university-station': {
+    id: 'university-station',
+    name: { en: 'University Station', zh: '大學站' },
+    detail: { en: 'University MTR Shuttle Stop', zh: '大學港鐵站專巴站' },
+    lat: 22.4134,
+    lng: 114.2102,
+  },
+  'diamond-hill': {
+    id: 'diamond-hill',
+    name: { en: 'Diamond Hill', zh: '鑽石山' },
+    detail: { en: 'Sheung Yuen St (Plaza Hollywood)', zh: '上元街（荷里活廣場外）' },
+    lat: 22.3401,
+    lng: 114.2016,
+  },
+};
+
 export const ROUTES = [
   {
     id: 'university',
@@ -57,6 +88,7 @@ export const ROUTES = [
     directions: [
       {
         id: 'mv-to-uni',
+        stopId: 'monte-vista',
         label: {
           en: 'Monte Vista → University',
           zh: '翠擁華庭 → 大學站',
@@ -92,6 +124,7 @@ export const ROUTES = [
       },
       {
         id: 'uni-to-mv',
+        stopId: 'university-station',
         label: {
           en: 'University → Monte Vista',
           zh: '大學站 → 翠擁華庭',
@@ -127,6 +160,7 @@ export const ROUTES = [
       },
       {
         id: 'sc-to-mv',
+        stopId: 'sunshine-city',
         label: {
           en: 'Sunshine City → Monte Vista',
           zh: '新港城 → 翠擁華庭',
@@ -187,6 +221,7 @@ export const ROUTES = [
     directions: [
       {
         id: 'mv-to-dh',
+        stopId: 'monte-vista',
         label: {
           en: 'Monte Vista → Diamond Hill',
           zh: '翠擁華庭 → 鑽石山',
@@ -222,6 +257,7 @@ export const ROUTES = [
       },
       {
         id: 'dh-to-mv',
+        stopId: 'diamond-hill',
         label: {
           en: 'Diamond Hill → Monte Vista',
           zh: '鑽石山 → 翠擁華庭',
@@ -339,6 +375,26 @@ export const I18N = {
     notificationBodyLead: '{direction} departs at {time} (in {lead} min)',
     notificationBodyNow: '{direction} departs at {time} (departing now)',
     alertAtPrefix: 'Alert',
+    locateBtn: 'Locate',
+    locatingBtn: 'Locating…',
+    closestStopTag: 'Closest Stop',
+    selectedStopTag: 'Selected Stop',
+    walkTimeText: '~{min} min walk',
+    atStopBadge: 'At stop · Ready to board',
+    plentyTimeText: 'Leave in {min} min',
+    leaveNowText: 'Leave now for {time}',
+    tightWithNextText: 'Tight for {time} — catch {next}',
+    tightNoNextText: 'Too tight for {time} (last bus)',
+    switchToClosest: 'Switch to {stop}',
+    refreshLocation: 'Refresh',
+    openMaps: 'Maps',
+    dismissLocation: 'Hide',
+    retryLocation: 'Retry',
+    geoUnsupported: 'Location is not supported by this browser.',
+    geoDenied:
+      'Location access was denied. Enable it in browser settings to auto-detect the closest stop.',
+    geoUnavailable: 'Could not determine your location. Please try again.',
+    switchedStopToast: 'Switched to closest stop: {stop}',
   },
   zh: {
     appTitle: '翠擁華庭專巴',
@@ -397,5 +453,24 @@ export const I18N = {
     notificationBodyLead: '{direction} 將於 {time} 開出（尚餘 {lead} 分鐘）',
     notificationBodyNow: '{direction} 將於 {time} 開出（即將開出）',
     alertAtPrefix: '提醒',
+    locateBtn: '定位',
+    locatingBtn: '定位中…',
+    closestStopTag: '最近車站',
+    selectedStopTag: '已選車站',
+    walkTimeText: '步行約 {min} 分鐘',
+    atStopBadge: '已在車站附近',
+    plentyTimeText: '可於 {min} 分鐘後出發',
+    leaveNowText: '建議立即出發趕搭 {time}',
+    tightWithNextText: '難以趕上 {time}，建議搭 {next}',
+    tightNoNextText: '難以趕上 {time}（尾班車）',
+    switchToClosest: '切換至 {stop}',
+    refreshLocation: '更新',
+    openMaps: '地圖',
+    dismissLocation: '關閉',
+    retryLocation: '重試',
+    geoUnsupported: '此瀏覽器不支援定位功能。',
+    geoDenied: '定位權限被拒，請在瀏覽器設定中開啟以自動偵測最近車站。',
+    geoUnavailable: '無法取得目前位置，請再試一次。',
+    switchedStopToast: '已切換至最近車站：{stop}',
   },
 };

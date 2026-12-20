@@ -1,18 +1,22 @@
-import { ROUTES, NOTICES, I18N } from './schedules.js';
+import { STOPS, ROUTES, NOTICES, I18N } from './schedules.js';
 import {
   addMinutesToTime,
   buildReminderId,
   computeBusState,
+  computeCatchability,
   createReminder,
+  findClosestStop,
   findDueReminders,
   formatClock,
   formatCountdown,
+  formatDistance,
   formatNextServiceLabel,
   getDayLabelKeyForRoute,
   getDayOptionsForRoute,
   getDayTypeForDate,
   getLocalDateKey,
   pruneReminders,
+  resolveRouteForStop,
 } from './logic.js';
 
 const STORAGE_KEYS = {
@@ -73,6 +77,13 @@ const state = {
   lastAutoDateKey: '',
   deferredPrompt: null,
   reminders: loadSavedReminders(),
+  location: {
+    status: 'idle', // 'idle' | 'loading' | 'ready' | 'error'
+    coords: null,
+    closest: null,
+    byStopId: null,
+    errorKey: null,
+  },
 };
 
 const dom = {
@@ -80,6 +91,7 @@ const dom = {
   appSubtitle: document.getElementById('appSubtitle'),
   liveClock: document.getElementById('liveClock'),
   liveDay: document.getElementById('liveDay'),
+  locateBtn: document.getElementById('locateBtn'),
   installBtn: document.getElementById('installBtn'),
   langBtn: document.getElementById('langBtn'),
   destTabs: document.getElementById('destTabs'),
@@ -88,6 +100,7 @@ const dom = {
   resetDayBtn: document.getElementById('resetDayBtn'),
   directionsHeading: document.getElementById('directionsHeading'),
   directionGrid: document.getElementById('directionGrid'),
+  locationBanner: document.getElementById('locationBanner'),
   heroCard: document.getElementById('heroCard'),
   timetableCard: document.getElementById('timetableCard'),
   noticesSummary: document.getElementById('noticesSummary'),
@@ -312,6 +325,289 @@ function updateThemeColor(route) {
   }
 }
 
+function createPinIcon(size = 14) {
+  const ns = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(ns, 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('width', String(size));
+  svg.setAttribute('height', String(size));
+  svg.setAttribute('fill', 'none');
+  svg.setAttribute('stroke', 'currentColor');
+  svg.setAttribute('stroke-width', '2');
+  svg.setAttribute('stroke-linecap', 'round');
+  svg.setAttribute('stroke-linejoin', 'round');
+  svg.setAttribute('aria-hidden', 'true');
+
+  const path = document.createElementNS(ns, 'path');
+  path.setAttribute('d', 'M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z');
+  const circle = document.createElementNS(ns, 'circle');
+  circle.setAttribute('cx', '12');
+  circle.setAttribute('cy', '10');
+  circle.setAttribute('r', '3');
+  svg.append(path, circle);
+  return svg;
+}
+
+function switchToStop(stopId, { showFeedback = false } = {}) {
+  const target = resolveRouteForStop(stopId, state.routeId);
+  state.routeId = target.routeId;
+  state.directionByRoute[target.routeId] = target.directionId;
+  try {
+    localStorage.setItem(STORAGE_KEYS.routeId, target.routeId);
+    localStorage.setItem(STORAGE_KEYS.directions, JSON.stringify(state.directionByRoute));
+  } catch {
+    // ignore storage errors
+  }
+  if (showFeedback && STOPS[stopId]) {
+    const t = I18N[state.lang];
+    showToast(formatTemplate(t.switchedStopToast, { stop: STOPS[stopId].name[state.lang] }));
+  }
+}
+
+function requestUserLocation({ autoSwitch = true, silent = false } = {}) {
+  const t = I18N[state.lang];
+  if (!('geolocation' in navigator)) {
+    if (!silent) {
+      state.location = {
+        status: 'error',
+        coords: null,
+        closest: null,
+        byStopId: null,
+        errorKey: 'geoUnsupported',
+      };
+      showToast(t.geoUnsupported);
+      renderAll();
+    }
+    return;
+  }
+
+  if (!silent) {
+    state.location = {
+      ...state.location,
+      status: 'loading',
+      errorKey: null,
+    };
+    renderAll();
+  }
+
+  navigator.geolocation.getCurrentPosition(
+    (pos) => {
+      const { latitude, longitude } = pos.coords;
+      const { closest, byStopId } = findClosestStop(latitude, longitude, STOPS);
+      state.location = {
+        status: 'ready',
+        coords: { lat: latitude, lng: longitude },
+        closest,
+        byStopId,
+        errorKey: null,
+      };
+      if (autoSwitch && closest) {
+        switchToStop(closest.stop.id, { showFeedback: !silent });
+      }
+      renderAll();
+    },
+    (err) => {
+      if (silent) {
+        state.location = {
+          status: 'idle',
+          coords: null,
+          closest: null,
+          byStopId: null,
+          errorKey: null,
+        };
+        return;
+      }
+      const errorKey = err && err.code === 1 ? 'geoDenied' : 'geoUnavailable';
+      state.location = {
+        status: 'error',
+        coords: null,
+        closest: null,
+        byStopId: null,
+        errorKey,
+      };
+      showToast(I18N[state.lang][errorKey]);
+      renderAll();
+    },
+    {
+      enableHighAccuracy: true,
+      timeout: 10000,
+      maximumAge: 30000,
+    }
+  );
+}
+
+function renderLocationBanner(route, busState, now) {
+  const t = I18N[state.lang];
+  const loc = state.location;
+
+  if (loc.status === 'idle') {
+    dom.locationBanner.hidden = true;
+    dom.locationBanner.replaceChildren();
+    return;
+  }
+
+  dom.locationBanner.hidden = false;
+  dom.locationBanner.replaceChildren();
+  dom.locationBanner.classList.toggle('is-error', loc.status === 'error');
+  dom.locationBanner.classList.toggle('is-loading', loc.status === 'loading');
+
+  if (loc.status === 'loading') {
+    const row = document.createElement('div');
+    row.className = 'location-status-row';
+    row.append(createPinIcon(15));
+    const text = document.createElement('span');
+    text.textContent = t.locatingBtn;
+    row.append(text);
+    dom.locationBanner.append(row);
+    return;
+  }
+
+  if (loc.status === 'error') {
+    const row = document.createElement('div');
+    row.className = 'location-error-row';
+    const msg = document.createElement('span');
+    msg.className = 'location-error-text';
+    msg.textContent = t[loc.errorKey] || t.geoUnavailable;
+
+    const actions = document.createElement('div');
+    actions.className = 'location-actions';
+
+    const retryBtn = document.createElement('button');
+    retryBtn.type = 'button';
+    retryBtn.className = 'loc-action-btn is-primary';
+    retryBtn.textContent = t.retryLocation;
+    retryBtn.addEventListener('click', () => requestUserLocation({ autoSwitch: true }));
+
+    const dismissBtn = document.createElement('button');
+    dismissBtn.type = 'button';
+    dismissBtn.className = 'loc-action-btn is-dismiss';
+    dismissBtn.setAttribute('aria-label', t.dismissLocation);
+    dismissBtn.textContent = '×';
+    dismissBtn.addEventListener('click', () => {
+      state.location = { status: 'idle', coords: null, closest: null, byStopId: null, errorKey: null };
+      renderAll();
+    });
+
+    actions.append(retryBtn, dismissBtn);
+    row.append(msg, actions);
+    dom.locationBanner.append(row);
+    return;
+  }
+
+  // status === 'ready'
+  const activeStopId = busState.direction.stopId;
+  const stopInfo = (loc.byStopId && loc.byStopId[activeStopId]) || loc.closest;
+  if (!stopInfo) {
+    dom.locationBanner.hidden = true;
+    return;
+  }
+
+  const isClosest = loc.closest && stopInfo.stop.id === loc.closest.stop.id;
+  const topRow = document.createElement('div');
+  topRow.className = 'location-top-row';
+
+  const infoGroup = document.createElement('div');
+  infoGroup.className = 'location-stop-info';
+
+  const tag = document.createElement('span');
+  tag.className = `location-tag${isClosest ? ' is-closest' : ''}`;
+  tag.append(createPinIcon(12));
+  const tagText = document.createElement('span');
+  tagText.textContent = isClosest ? t.closestStopTag : t.selectedStopTag;
+  tag.append(tagText);
+
+  const stopTitle = document.createElement('div');
+  stopTitle.className = 'location-stop-title';
+  stopTitle.textContent = `${stopInfo.stop.name[state.lang]} · ${formatDistance(
+    stopInfo.walkMeters
+  )}`;
+
+  const walkMeta = document.createElement('span');
+  walkMeta.className = 'location-walk-meta';
+  walkMeta.textContent = stopInfo.isAtStop
+    ? t.atStopBadge
+    : formatTemplate(t.walkTimeText, { min: stopInfo.walkMinutes });
+
+  infoGroup.append(tag, stopTitle, walkMeta);
+
+  const dismissBtn = document.createElement('button');
+  dismissBtn.type = 'button';
+  dismissBtn.className = 'loc-action-btn is-dismiss';
+  dismissBtn.setAttribute('aria-label', t.dismissLocation);
+  dismissBtn.textContent = '×';
+  dismissBtn.addEventListener('click', () => {
+    state.location = { status: 'idle', coords: null, closest: null, byStopId: null, errorKey: null };
+    renderAll();
+  });
+
+  topRow.append(infoGroup, dismissBtn);
+  dom.locationBanner.append(topRow);
+
+  // Live pacing pill relative to next bus departure
+  const catchability = computeCatchability(busState, stopInfo.walkMinutes, stopInfo.isAtStop, now);
+  if (catchability.status !== 'no-bus') {
+    const pacing = document.createElement('div');
+    pacing.className = 'pacing-pill';
+
+    if (catchability.status === 'at-stop') {
+      pacing.classList.add('is-at-stop');
+      pacing.textContent = t.atStopBadge;
+    } else if (catchability.status === 'plenty-time') {
+      pacing.classList.add('is-calm');
+      pacing.textContent = formatTemplate(t.plentyTimeText, {
+        min: catchability.leaveInMinutes,
+      });
+    } else if (catchability.status === 'leave-now') {
+      pacing.classList.add('is-leave-now');
+      pacing.textContent = formatTemplate(t.leaveNowText, { time: busState.nextTime });
+    } else {
+      pacing.classList.add('is-tight');
+      pacing.textContent = catchability.nextCatchableTime
+        ? formatTemplate(t.tightWithNextText, {
+            time: busState.nextTime,
+            next: catchability.nextCatchableTime,
+          })
+        : formatTemplate(t.tightNoNextText, { time: busState.nextTime });
+    }
+
+    dom.locationBanner.append(pacing);
+  }
+
+  // Action row (Switch to closest if viewing another stop, Maps walking link, Refresh)
+  const actionsRow = document.createElement('div');
+  actionsRow.className = 'location-actions';
+
+  if (!isClosest && loc.closest) {
+    const switchBtn = document.createElement('button');
+    switchBtn.type = 'button';
+    switchBtn.className = 'loc-action-btn is-primary';
+    switchBtn.textContent = formatTemplate(t.switchToClosest, {
+      stop: loc.closest.stop.name[state.lang],
+    });
+    switchBtn.addEventListener('click', () => {
+      switchToStop(loc.closest.stop.id, { showFeedback: true });
+      renderAll();
+    });
+    actionsRow.append(switchBtn);
+  }
+
+  const mapsLink = document.createElement('a');
+  mapsLink.className = 'loc-action-btn';
+  mapsLink.href = `https://www.google.com/maps/dir/?api=1&destination=${stopInfo.stop.lat},${stopInfo.stop.lng}&travelmode=walking`;
+  mapsLink.target = '_blank';
+  mapsLink.rel = 'noopener noreferrer';
+  mapsLink.textContent = t.openMaps;
+
+  const refreshBtn = document.createElement('button');
+  refreshBtn.type = 'button';
+  refreshBtn.className = 'loc-action-btn';
+  refreshBtn.textContent = t.refreshLocation;
+  refreshBtn.addEventListener('click', () => requestUserLocation({ autoSwitch: true }));
+
+  actionsRow.append(mapsLink, refreshBtn);
+  dom.locationBanner.append(actionsRow);
+}
+
 function renderHeader(now) {
   const t = I18N[state.lang];
   document.documentElement.lang = state.lang === 'zh' ? 'zh-Hant' : 'en';
@@ -321,6 +617,18 @@ function renderHeader(now) {
   dom.installBtn.textContent = t.installApp;
   dom.liveClock.textContent = formatClock(now);
   dom.liveDay.textContent = t.weekdaysShort[now.getDay()];
+
+  if (dom.locateBtn) {
+    const isLoading = state.location.status === 'loading';
+    const isActive = state.location.status === 'ready';
+    dom.locateBtn.classList.toggle('is-active', isActive);
+    dom.locateBtn.classList.toggle('is-loading', isLoading);
+    dom.locateBtn.disabled = isLoading;
+    dom.locateBtn.replaceChildren(createPinIcon(13));
+    const label = document.createElement('span');
+    label.textContent = isLoading ? t.locatingBtn : t.locateBtn;
+    dom.locateBtn.append(label);
+  }
 }
 
 function renderDestinationTabs() {
@@ -862,12 +1170,19 @@ function renderAll() {
   renderDestinationTabs();
   renderDayBar(route, now);
   renderDirectionCards(route, activeDirectionId, activeDayType, now);
+  renderLocationBanner(route, busState, now);
   renderHeroCard(route, busState, activeDirectionId);
   renderTimetable(route, busState, activeDayType);
   renderNotices();
 }
 
 // Event Listeners
+if (dom.locateBtn) {
+  dom.locateBtn.addEventListener('click', () => {
+    requestUserLocation({ autoSwitch: true, silent: false });
+  });
+}
+
 dom.langBtn.addEventListener('click', () => {
   state.lang = state.lang === 'en' ? 'zh' : 'en';
   try {
@@ -933,6 +1248,20 @@ if ('serviceWorker' in navigator) {
       // Non-fatal if SW registration fails in unsupported contexts
     });
   });
+}
+
+// Silent auto-locate if permission was already granted previously
+if (navigator.permissions && typeof navigator.permissions.query === 'function') {
+  navigator.permissions
+    .query({ name: 'geolocation' })
+    .then((result) => {
+      if (result.state === 'granted') {
+        requestUserLocation({ autoSwitch: true, silent: true });
+      }
+    })
+    .catch(() => {
+      // Ignore Permissions API errors in browsers that don't support geolocation queries
+    });
 }
 
 // Initial render + 1-second live tick
